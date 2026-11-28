@@ -8,19 +8,23 @@
 // from the static image at runtime; the webp stays only as the static
 // fallback <img> in the HTML for when p5 fails to load.
 //
-// The living overlays are drawn on top of the pixel base, all at
-// integer grid resolution in a small offscreen buffer that is blitted
-// up once, so everything reads as one pixel image: the two large eyes
-// and six prominent small ones redrawn as pixel clusters over the
-// painted eyes, tracking the cursor in whole-pixel saccades, holding
-// long unblinking stares, blinking slow and deliberate, glancing aside
-// every 6-13 seconds, pupils dilating while the cursor lingers. The
-// eyes are menacing, not googly: hooded heavy lids, slight asymmetry,
-// a hard predatory stare, and the smaller eyes pulse faintly cold so
-// the mass feels like it is watching from everywhere. Pixel books and
-// pages drift and tumble, dust motes wander, the window light breathes,
-// the lamp flickers almost imperceptibly, and the whole scene breathes
-// slow and uneven. Calm and eerie, never frantic.
+// The living overlays are rebuilt from the pixel base's own pixels,
+// so the whole scene reads as one style: each eye is the painted
+// eye's own cream and dark pupil rearranged in place (the pupil
+// shifts, the lid is flesh sampled from the mass above), each book
+// is a patch sampled from a real book in the still, each page a
+// patch of the still's own paper, each dust mote a fleck of the
+// room's own light. No flat disc is drawn anywhere, so nothing reads
+// as a sticker on the painting. The two large eyes and six prominent
+// small ones track the cursor in whole-pixel saccades, hold long
+// unblinking stares, blink slow and deliberate, glance aside every
+// 6-13 seconds, and dilate while the cursor lingers. The eyes are
+// menacing, not googly: hooded heavy lids, slight asymmetry, a hard
+// predatory stare, and the smaller eyes pulse faintly cold so the
+// mass feels like it is watching from everywhere. Pixel books and
+// pages drift and tumble, dust motes wander, the window light
+// breathes, the lamp flickers almost imperceptibly, and the whole
+// scene breathes slow and uneven. Calm and eerie, never frantic.
 //
 // It mounts in #monster-sketch on the title screen (intro1) only. If
 // p5.js fails to load, or the pixel data is missing, this file does
@@ -63,6 +67,7 @@
     var px = W / GRID; // one art pixel's size in canvas px
     var base = null; // GRID x GRID buffer: the pixelated Magnific still
     var fg = null; // per-frame GRID x GRID buffer: base + living overlays
+    var baseRGB = null; // Uint8Array GRID*GRID*3: decoded base pixels, for sampling
     var baseReady = false;
     var mainEyes = [];
     var mediumEyes = [];
@@ -74,10 +79,12 @@
     // Eye positions measured from the Magnific still (fractions of
     // width; the image is square, so the same fractions hold for
     // height). Two large eyes, close together near the center of the
-    // face; six prominent small ones spread over the mass.
+    // face; six prominent small ones spread over the mass. The large
+    // eyes sit at y 0.385, measured from a face crop of the still
+    // (the painted pupils are centred there).
     var MAIN_EYES = [
-      { x: 0.439, y: 0.397, r: 0.018 },
-      { x: 0.506, y: 0.395, r: 0.018 }
+      { x: 0.435, y: 0.385, r: 0.018 },
+      { x: 0.505, y: 0.385, r: 0.018 }
     ];
     var MEDIUM_EYES = [
       { x: 0.456, y: 0.272, r: 0.011 },
@@ -172,7 +179,9 @@
 
     // Decode the embedded pixel grid into the static base buffer.
     // Throws if the data file did not load, so setup falls back to the
-    // static image instead of drawing a blank canvas.
+    // static image instead of drawing a blank canvas. The decoded RGB
+    // grid is also kept in baseRGB so the overlays can sample the
+    // painted image directly.
     function buildBase() {
       var src = (typeof window !== 'undefined') ? window.PROC_PIXEL_BASE : null;
       if (!src || src.w !== GRID || src.h !== GRID || typeof src.data !== 'string') {
@@ -180,6 +189,8 @@
       }
       var bin = atob(src.data);
       if (bin.length < GRID * GRID * 3) throw new Error('pixel base data short');
+      baseRGB = new Uint8Array(GRID * GRID * 3);
+      for (var bi = 0; bi < GRID * GRID * 3; bi++) baseRGB[bi] = bin.charCodeAt(bi);
       base = p.createGraphics(GRID, GRID);
       base.pixelDensity(1);
       base.loadPixels();
@@ -335,27 +346,68 @@
       ctx.fillRect(0, 0, W, H);
     }
 
+    // Book patch sources: real book regions in the still (grid
+    // coords, top-left corner of the patch). An open book top right,
+    // an open book on the right, a stack bottom right, books on the
+    // desk. A drifting book is a patch sampled from one of these, so
+    // it carries the still's own cream pages, brown covers, and
+    // shading.
+    var BOOK_SRCS = [
+      { x: 264, y: 30 },
+      { x: 260, y: 162 },
+      { x: 244, y: 246 },
+      { x: 58, y: 182 }
+    ];
+    // One patch per book, made once from the base and reused: a small
+    // graphics buffer holding the sampled pixels at the book's own
+    // size, so it draws 1:1 with no scaling.
+    function makePatch(bk, srcs) {
+      var src = srcs[Math.floor(hash1(bk.phase * 91.7) * srcs.length) % srcs.length];
+      var g = p.createGraphics(bk.w, bk.h);
+      g.pixelDensity(1);
+      g.loadPixels();
+      for (var y = 0; y < bk.h; y++) {
+        for (var x = 0; x < bk.w; x++) {
+          var c = basePx(src.x + x, src.y + y);
+          var o = (y * bk.w + x) * 4;
+          g.pixels[o] = c[0]; g.pixels[o + 1] = c[1]; g.pixels[o + 2] = c[2]; g.pixels[o + 3] = 255;
+        }
+      }
+      g.updatePixels();
+      return g;
+    }
+    // Mote colours sampled from the base's own bright dust and light,
+    // so the motes are flecks of the room's light, not flat grey dots.
+    var moteCols = null;
+    function motePalette() {
+      if (moteCols) return moteCols;
+      moteCols = [];
+      for (var y = 10; y < 120 && moteCols.length < 10; y += 3) {
+        for (var x = 8; x < 90 && moteCols.length < 10; x += 3) {
+          var c = basePx(x, y);
+          if (lumC(c) > 175) moteCols.push([c[0], c[1], c[2]]);
+        }
+      }
+      if (!moteCols.length) moteCols = [[180, 200, 205]];
+      return moteCols;
+    }
+
     function drawBook(bk, t) {
       bk.x += Math.sin(t * 0.3 + bk.phase) * bk.drift * 0.4;
       bk.y += Math.sin(t * 0.22 + bk.phase * 1.7) * 0.18;
       // Snap to whole grid cells so the book reads as pixel art.
       var gx = Math.round(bk.x / px);
       var gy = Math.round(bk.y / px);
-      var d = bk.depth;
-      var cover = bk.tone < 0.5 ? [80, 64, 48] : [58, 74, 80];
-      fg.fill(cover[0], cover[1], cover[2], Math.round(215 * d));
-      fg.rect(gx, gy, bk.w, bk.h);
-      // Cream page edge on the right, wide enough to read as pages.
-      fg.fill(206, 198, 172, Math.round(170 * d));
-      fg.rect(gx + bk.w - 3, gy, 3, bk.h);
-      // Dark spine on the left.
-      fg.fill(20, 16, 12, Math.round(200 * d));
-      fg.rect(gx, gy, 1, bk.h);
-      if (bk.open) {
-        // Open pages fanning above the cover.
-        fg.fill(226, 220, 204, Math.round(190 * d));
-        fg.rect(gx + 1, gy - 2, bk.w - 2, 2);
+      if (!baseRGB) return;
+      if (!bk.patch) {
+        // Open books sample the open-book sources; closed books the
+        // stack and desk sources.
+        bk.patch = makePatch(bk, bk.open ? [BOOK_SRCS[0], BOOK_SRCS[1]] : [BOOK_SRCS[2], BOOK_SRCS[3]]);
       }
+      var d = bk.depth;
+      fg.tint(255, Math.round(200 * d + 55));
+      fg.image(bk.patch, gx, gy, bk.w, bk.h);
+      fg.noTint();
     }
 
     function drawPage(pg, t) {
@@ -364,12 +416,17 @@
       if (pg.y > H + 12) { pg.y = -12; pg.x = Math.random() * W; }
       var gx = Math.round(pg.x / px);
       var gy = Math.round(pg.y / px);
+      if (!baseRGB) return;
+      if (!pg.patch) {
+        // A loose page: cream paper from inside the open book, top
+        // right, with a small offset per page so they differ.
+        var off = Math.floor(hash1(pg.phase * 53.3) * 4);
+        pg.patch = makePatch(pg, [{ x: 268 + off, y: 33 }]);
+      }
       var d = pg.depth;
-      fg.fill(206, 198, 172, Math.round(150 * d));
-      fg.rect(gx, gy, pg.w, pg.h);
-      fg.fill(90, 85, 70, Math.round(120 * d));
-      fg.rect(gx, gy + 1, pg.w, 1);
-      fg.rect(gx, gy + 3, pg.w, 1);
+      fg.tint(255, Math.round(190 * d + 55));
+      fg.image(pg.patch, gx, gy, pg.w, pg.h);
+      fg.noTint();
     }
 
     function drawBackBooks(t) {
@@ -399,7 +456,12 @@
         if (m.y < -4) { m.y = H + 4; m.x = Math.random() * W; }
         var gx = Math.round(m.x / px);
         var gy = Math.round(m.y / px);
-        fg.fill(180, 200, 205, 55);
+        if (!baseRGB) continue;
+        if (!m.col) {
+          var pal = motePalette();
+          m.col = pal[Math.floor(hash1(m.phase * 37.1) * pal.length) % pal.length];
+        }
+        fg.fill(m.col[0], m.col[1], m.col[2], 55);
         fg.rect(gx, gy, m.s, m.s);
       }
     }
@@ -466,90 +528,190 @@
       e.oy += (e.ty - e.oy) * ease;
     }
 
-    // One menacing eye, drawn as pixel clusters over the painted eye:
-    // a faint cold halo (small eyes only), a deep dark socket, cream
-    // sclera shadowed by a permanent heavy hooded lid across the top,
-    // a dark iris, a pupil that jumps in whole-pixel saccades and
-    // dilates while the cursor lingers, and a dim glint. Blinking is a
-    // lid of dark pixels closing from the top in whole rows, slow and
-    // deliberate. The overlay disc is drawn slightly larger than the
-    // painted eye so it covers the painted eye completely.
+    // Sample one pixel of the painted base (grid coords, clamped).
+    function basePx(x, y) {
+      x = Math.max(0, Math.min(GRID - 1, x | 0));
+      y = Math.max(0, Math.min(GRID - 1, y | 0));
+      var o = (y * GRID + x) * 3;
+      return [baseRGB[o], baseRGB[o + 1], baseRGB[o + 2]];
+    }
+    function lumC(c) { return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; }
+
+    // Sample one painted eye from the base: its cream, its dark pupil
+    // colour, its lid flesh, and its highlight. The painted pupil is
+    // centred in the eye; its radius is measured from the still
+    // (about 0.42 of the eye radius). Stored on the eye object so the
+    // remap can rebuild the eye from its own pixels every frame.
+    // srcX/srcY are the painted eye being sampled; for the title eyes
+    // they are the eye's own position.
+    function analyzeEye(e) {
+      var sx = (e.srcX !== undefined ? e.srcX : e.x) * GRID;
+      var sy = (e.srcY !== undefined ? e.srcY : e.y) * GRID + (e.srcLidY || 0) * GRID;
+      var r = e.r * GRID * 1.06;
+      var sr = 0, sg = 0, sb = 0, sn = 0; // bright: the cream sclera
+      var dr = 0, dg = 0, db = 0, dn = 0; // dark: pupil and socket
+      var lr = 0, lg = 0, lb = 0, ln = 0; // lid flesh above the eye
+      var x, y, c, l;
+      for (y = Math.floor(sy - r); y <= Math.ceil(sy + r); y++) {
+        for (x = Math.floor(sx - r); x <= Math.ceil(sx + r); x++) {
+          var dx = x + 0.5 - sx, dy = y + 0.5 - sy;
+          if (dx * dx + dy * dy > r * r) continue;
+          c = basePx(x, y); l = lumC(c);
+          if (l > 165) { sr += c[0]; sg += c[1]; sb += c[2]; sn++; }
+          if (l < 60) { dr += c[0]; dg += c[1]; db += c[2]; dn++; }
+        }
+      }
+      // Lid flesh: the mass directly above the eye (the brow/hood).
+      var top = Math.floor(sy - r);
+      for (y = top - 6; y < top; y++) {
+        for (x = Math.floor(sx - r * 0.8); x <= Math.ceil(sx + r * 0.8); x++) {
+          c = basePx(x, y);
+          lr += c[0]; lg += c[1]; lb += c[2]; ln++;
+        }
+      }
+      e.scx = sx; e.scy = sy; e.rGrid = r;
+      e.scleraCol = sn > 0 ? [sr / sn, sg / sn, sb / sn] : [216, 208, 172];
+      if (dn > 0) {
+        e.darkCol = [dr / dn, dg / dn, db / dn];
+      } else {
+        // A faint small eye has no very dark cells: take its darkest
+        // cell as the pupil colour.
+        var best = null, bestL = 1e9;
+        for (y = Math.floor(sy - r); y <= Math.ceil(sy + r); y++) {
+          for (x = Math.floor(sx - r); x <= Math.ceil(sx + r); x++) {
+            var ddx = x + 0.5 - sx, ddy = y + 0.5 - sy;
+            if (ddx * ddx + ddy * ddy > r * r) continue;
+            c = basePx(x, y); l = lumC(c);
+            if (l < bestL) { bestL = l; best = c; }
+          }
+        }
+        e.darkCol = best || [40, 45, 55];
+      }
+      e.lidCol = ln > 0 ? [lr / ln, lg / ln, lb / ln] : [44, 52, 60];
+      e.pupilR = r * 0.42;
+      // Highlight: the brightest cell near the pupil centre.
+      var hl = null, hlL = 170, pr = e.pupilR;
+      for (y = Math.floor(sy - pr); y <= Math.ceil(sy + pr); y++) {
+        for (x = Math.floor(sx - pr); x <= Math.ceil(sx + pr); x++) {
+          var hdx = x + 0.5 - sx, hdy = y + 0.5 - sy;
+          if (hdx * hdx + hdy * hdy > pr * pr) continue;
+          c = basePx(x, y); l = lumC(c);
+          if (l > hlL) { hlL = l; hl = [x, y, c]; }
+        }
+      }
+      e.hl = hl; // [gridX, gridY, [r,g,b]] or null
+    }
+
+    // One menacing eye, rebuilt from the painted eye's own pixels:
+    // the sclera is the painted sclera with its shading intact, the
+    // pupil is the painted pupil's dark cluster shifted in whole-pixel
+    // saccades, the lid is flesh sampled from the mass above the eye.
+    // No flat disc is drawn anywhere, so the eye reads as part of the
+    // painting, not a sticker on it. Blinking is the lid sliding down
+    // in whole rows, slow and deliberate.
     function drawPixelEye(e, t, dt, st) {
+      if (!baseRGB) return;
+      if (!e.scleraCol) analyzeEye(e);
       updateBlink(e, dt);
       updateEyeMotion(e, e.x * W, e.y * H, e.r * W, dt, st);
       var open = 1 - (e.blink > 0 ? Math.sin(Math.min(e.blink, 1) * Math.PI) : 0);
-      var cx = e.x * GRID;
-      var cy = e.y * GRID + (e.lidY || 0) * GRID;
-      var r = e.r * GRID * 1.06;
-      // Faint cold pulse around the smaller eyes: the mass watches
-      // from everywhere.
+      // dst centre: where the eye is drawn. src centre: the painted
+      // eye the pixels come from (the same eye, on the title screen).
+      var dcx = e.x * GRID;
+      var dcy = e.y * GRID + (e.lidY || 0) * GRID;
+      var scx = e.scx, scy = e.scy;
+      var r = e.rGrid;
+      var r2 = r * r;
+      // Faint cold pulse around the smaller eyes: light, not an
+      // object, so it stays as a subtle overlay.
       if (!e.isMain) {
         var pulse = 0.5 + 0.5 * Math.sin(t * 1.4 + (e.pulsePhase || 0));
-        disc(cx, cy, r * 1.35, [140, 190, 205, Math.round(16 + pulse * 18)]);
+        disc(dcx, dcy, r * 1.35, [140, 190, 205, Math.round(16 + pulse * 18)]);
       }
-      // Deep dark socket, then cream sclera.
-      disc(cx, cy, r * 1.22, [8, 11, 15]);
-      disc(cx, cy, r, [216, 208, 172]);
-      // Hooded lid: a permanent heavy shadow across the top of the eye.
+      // Hooded lid rows (permanent) plus blink rows (while blinking).
       var lidDepth = e.lid || 0.16;
-      var lidRows = Math.ceil(lidDepth * 2 * r);
-      var top = Math.floor(cy - r);
-      for (var j = 0; j < lidRows; j++) {
-        var row = top + j;
-        var yc = row + 0.5;
-        var dy = yc - cy;
-        if (Math.abs(dy) > r) continue;
-        var hw = Math.sqrt(r * r - dy * dy);
-        var x0 = Math.ceil(cx - hw - 0.5);
-        var x1 = Math.floor(cx + hw - 0.5);
-        if (x1 >= x0) {
-          fg.fill(10, 14, 19);
-          fg.rect(x0, row, x1 - x0 + 1, 1);
-        }
-      }
-      // Hard lid edge: one darker row under the hood.
-      fg.fill(5, 8, 11);
-      var edgeRow = top + lidRows;
-      var edy = edgeRow + 0.5 - cy;
-      if (Math.abs(edy) <= r) {
-        var ehw = Math.sqrt(r * r - edy * edy);
-        fg.rect(Math.ceil(cx - ehw - 0.5), edgeRow, Math.floor(cx + ehw - 0.5) - Math.ceil(cx - ehw - 0.5) + 1, 1);
-      }
-      // Pupil offset, quantized to whole pixels so it jumps, not glides.
+      var hoodRows = Math.ceil(lidDepth * 2 * r);
+      var blinkRows = open < 1 ? Math.ceil((1 - open) * 2 * r) : 0;
+      var coverRows = Math.max(hoodRows, blinkRows);
+      var top = Math.floor(dcy - r);
+      // Pupil offset, quantized to whole pixels so it jumps, not
+      // glides. Pupils dilate while the cursor lingers.
       var oxC = Math.round((e.ox || 0) / px);
       var oyC = Math.round((e.oy || 0) / px);
-      // Dark iris, then pupil. Pupils dilate while the cursor lingers.
-      disc(cx + oxC, cy + oyC, r * 0.45, [150, 144, 120]);
       var linger = 1 + Math.min(mouseLinger / 3, 1) * 0.45;
-      var pr = Math.max(r * 0.27 * (e.pupilBase || 1) * linger * st.pupilScale, 1);
-      var pcx = cx + Math.round(oxC * 1.0);
-      var pcy = cy + Math.round(oyC * 1.0);
-      disc(pcx, pcy, pr, [5, 5, 8]);
-      // Dim glint: one cell, barely there. A predator's eye barely shines.
-      fg.fill(255, 255, 255, 140);
-      fg.rect(Math.round(pcx - r * 0.18), Math.round(pcy - r * 0.2), 1, 1);
-      // Blink lid: dark pixel rows closing from the top, slow.
-      if (open < 1) {
-        var blinkRows = Math.ceil((1 - open) * 2 * r);
-        for (var k = 0; k < blinkRows; k++) {
-          var brow = top + k;
-          var byc = brow + 0.5;
-          var bdy = byc - cy;
-          if (Math.abs(bdy) > r) continue;
-          var bhw = Math.sqrt(r * r - bdy * bdy);
-          var bx0 = Math.ceil(cx - bhw - 0.5);
-          var bx1 = Math.floor(cx + bhw - 0.5);
-          if (bx1 >= bx0) {
-            fg.fill(44, 52, 60);
-            fg.rect(bx0, brow, bx1 - bx0 + 1, 1);
+      var pr = Math.max(e.pupilR * (e.pupilBase || 1) * linger * (st.pupilScale || 1), 1);
+      pr = Math.min(pr, r * 0.72); // keep a cream rim even fully dilated
+      var pcx = dcx + oxC, pcy = dcy + oyC; // shifted pupil centre (dst)
+      var pr2 = pr * pr;
+      var scale = pr / e.pupilR; // dilation factor for the pupil sample
+      // Walk the disc cell by cell, rebuilding it from the base.
+      for (var row = top; row <= Math.floor(dcy + r); row++) {
+        var yc = row + 0.5;
+        var dy = yc - dcy;
+        if (Math.abs(dy) > r) continue;
+        var hw = Math.sqrt(r2 - dy * dy);
+        var x0 = Math.ceil(dcx - hw - 0.5);
+        var x1 = Math.floor(dcx + hw - 0.5);
+        for (var x = x0; x <= x1; x++) {
+          var col;
+          if (row < top + coverRows) {
+            // Lid: flesh from the mass above the painted eye,
+            // jittered per row so it is not a flat band.
+            var jx = Math.round((hash1(row * 3.7) - 0.5) * 2);
+            col = basePx(scx + (x + 0.5 - dcx) + jx, scy + (row + 0.5 - dcy) - (coverRows + 3));
+          } else {
+            var pdx = x + 0.5 - pcx, pdy = row + 0.5 - pcy;
+            if (pdx * pdx + pdy * pdy <= pr2) {
+              // Pupil: the painted pupil's own dark pixels, shifted.
+              // The source offset is clamped inside the pupil disc so
+              // a dilated pupil is filled with pupil texture, not a
+              // flat block.
+              var sox = pdx / scale, soy = pdy / scale;
+              var sl = Math.sqrt(sox * sox + soy * soy);
+              if (sl > e.pupilR * 0.95) { sox *= e.pupilR * 0.95 / sl; soy *= e.pupilR * 0.95 / sl; }
+              col = basePx(Math.round(scx + sox), Math.round(scy + soy));
+              if (lumC(col) > 140) {
+                // A faint eye's pupil has no dark pixels to sample:
+                // use the eye's own dark colour, varied per cell.
+                var v2 = 0.85 + 0.3 * hash1(x * 11 + row * 17);
+                col = [e.darkCol[0] * v2, e.darkCol[1] * v2, e.darkCol[2] * v2];
+              }
+            } else {
+              // Sclera: the painted pixel. A dark pixel inside the
+              // original pupil disc is the old pupil, vacated by the
+              // shift: fill it from the rim. Dark pixels outside it
+              // are socket and shadow: keep them.
+              col = basePx(scx + (x + 0.5 - dcx), scy + (row + 0.5 - dcy));
+              var odx = x + 0.5 - dcx, ody = row + 0.5 - dcy;
+              if (lumC(col) <= 140 && (odx * odx + ody * ody) <= (e.pupilR + 0.5) * (e.pupilR + 0.5)) {
+                var od = Math.sqrt(odx * odx + ody * ody) || 1;
+                var rx = Math.round(scx + odx / od * r * 0.85);
+                var ry = Math.round(scy + ody / od * r * 0.85);
+                var rc = basePx(rx, ry);
+                if (lumC(rc) > 140) col = rc;
+                else {
+                  var v = 0.94 + 0.12 * hash1(x * 7 + row * 13);
+                  col = [e.scleraCol[0] * v, e.scleraCol[1] * v, e.scleraCol[2] * v];
+                }
+              }
+            }
           }
+          fg.fill(col[0], col[1], col[2]);
+          fg.rect(x, row, 1, 1);
         }
-        // Shut eye: a lid crease across the middle, so a closed eye
-        // reads as a shut lid, not a black hole.
-        if (open < 0.15) {
-          fg.fill(64, 74, 82);
-          fg.rect(Math.round(cx - r * 0.8), Math.round(cy), Math.round(r * 1.6), 1);
-        }
+      }
+      // The painted highlight, riding with the pupil.
+      if (e.hl) {
+        var hx = Math.round(pcx + (e.hl[0] + 0.5 - scx) * scale);
+        var hy = Math.round(pcy + (e.hl[1] + 0.5 - scy) * scale);
+        fg.fill(e.hl[2][0], e.hl[2][1], e.hl[2][2]);
+        fg.rect(hx, hy, 1, 1);
+      }
+      // Shut eye: a lid crease across the middle, in the lid's own
+      // flesh, so a closed eye reads as a shut lid, not a black hole.
+      if (open < 0.15) {
+        fg.fill(e.lidCol[0], e.lidCol[1], e.lidCol[2]);
+        fg.rect(Math.round(dcx - r * 0.8), Math.round(dcy), Math.round(r * 1.6), 1);
       }
     }
 

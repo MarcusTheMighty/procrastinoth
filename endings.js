@@ -16,8 +16,13 @@
 // - procrastination loop: restless circling. The whole scene slowly
 //   turns while pixel books and a ring of eyes orbit the room.
 //
-// The living eyes are the same pixel-cluster overlays as the title:
-// hooded, saccading, glancing, dilating. Each sketch mounts in a
+// The living eyes are rebuilt from the painted eye's own pixels,
+// as on the title: the sclera is the painted sclera, the pupil is
+// the painted pupil's dark cluster shifted in place, the lid is
+// flesh sampled from the mass above. Books are patches sampled from
+// real books in the still, pages from its paper, motes from its
+// light. No flat disc is drawn anywhere, so nothing reads as a
+// sticker on the painting. Each sketch mounts in a
 // .ending-sketch div inside its story segment and pauses when that
 // segment is not active, so only the visible scene runs. 30fps, pixel
 // density capped at 1.5. If p5.js fails to load, this file does
@@ -58,10 +63,11 @@
 
   // Eye positions measured from the Magnific still (fractions of
   // width; the image is square, so the same fractions hold for
-  // height). Same list as the title sketch.
+  // height). Same list as the title sketch. The large eyes sit at
+  // y 0.385, measured from a face crop of the still.
   var MAIN_EYES = [
-    { x: 0.439, y: 0.397, r: 0.018 },
-    { x: 0.506, y: 0.395, r: 0.018 }
+    { x: 0.435, y: 0.385, r: 0.018 },
+    { x: 0.505, y: 0.385, r: 0.018 }
   ];
   var MEDIUM_EYES = [
     { x: 0.456, y: 0.272, r: 0.011 },
@@ -80,6 +86,7 @@
       var running = false;
       var base = null; // GRID x GRID buffer: the pixelated still
       var fg = null; // per-frame GRID x GRID buffer
+      var baseRGB = null; // Uint8Array GRID*GRID*3: decoded base pixels, for sampling
       var baseReady = false;
       var px = W / GRID;
       var mainEyes = [];
@@ -113,12 +120,16 @@
           };
         });
         // A ring of small eyes that orbits the room in the loop scene.
+        // Each one is drawn from a real painted eye (the medium eye at
+        // 0.393, 0.509, which has a clear dark pupil), transplanted to
+        // its orbit position, so it reads as an eye and not a sticker.
         orbitEyes = [];
         for (var o = 0; o < 8; o++) {
           orbitEyes.push({
             x: 0.5, y: 0.5, r: 0.010 + rnd() * 0.005, track: 0.05,
             nextBlink: rnd() * 5, blink: 0, lid: 0.16, lidY: 0, pupilBase: 1,
             pulsePhase: rnd() * Math.PI * 2,
+            srcX: 0.393, srcY: 0.509, srcLidY: 0,
             orbitR: W * (0.14 + rnd() * 0.24),
             orbitA: (o / 10) * Math.PI * 2,
             orbitSpeed: (0.10 + rnd() * 0.12) * (rnd() < 0.5 ? -1 : 1)
@@ -187,6 +198,8 @@
       }
 
       // Decode the embedded pixel grid into the static base buffer.
+      // The decoded RGB grid is also kept in baseRGB so the overlays
+      // can sample the painted image directly.
       function buildBase() {
         var src = (typeof window !== 'undefined') ? window.PROC_PIXEL_BASE : null;
         if (!src || src.w !== GRID || src.h !== GRID || typeof src.data !== 'string') {
@@ -194,6 +207,8 @@
         }
         var bin = atob(src.data);
         if (bin.length < GRID * GRID * 3) throw new Error('pixel base data short');
+        baseRGB = new Uint8Array(GRID * GRID * 3);
+        for (var bi = 0; bi < GRID * GRID * 3; bi++) baseRGB[bi] = bin.charCodeAt(bi);
         base = p.createGraphics(GRID, GRID);
         base.pixelDensity(1);
         base.loadPixels();
@@ -451,19 +466,55 @@
         ctx.fillRect(0, 0, W, H);
       }
 
+      // Book patch sources: real book regions in the still (grid
+      // coords). Same sources as the title sketch.
+      var BOOK_SRCS = [
+        { x: 264, y: 30 },
+        { x: 260, y: 162 },
+        { x: 244, y: 246 },
+        { x: 58, y: 182 }
+      ];
+      // One patch per book, made once from the base and reused.
+      function makePatch(bk, srcs) {
+        var src = srcs[Math.floor(hash1(bk.phase * 91.7) * srcs.length) % srcs.length];
+        var g = p.createGraphics(bk.w, bk.h);
+        g.pixelDensity(1);
+        g.loadPixels();
+        for (var y = 0; y < bk.h; y++) {
+          for (var x = 0; x < bk.w; x++) {
+            var c = basePx(src.x + x, src.y + y);
+            var o = (y * bk.w + x) * 4;
+            g.pixels[o] = c[0]; g.pixels[o + 1] = c[1]; g.pixels[o + 2] = c[2]; g.pixels[o + 3] = 255;
+          }
+        }
+        g.updatePixels();
+        return g;
+      }
+      var moteCols = null;
+      function motePalette() {
+        if (moteCols) return moteCols;
+        moteCols = [];
+        for (var y = 10; y < 120 && moteCols.length < 10; y += 3) {
+          for (var x = 8; x < 90 && moteCols.length < 10; x += 3) {
+            var c = basePx(x, y);
+            if (lumC(c) > 175) moteCols.push([c[0], c[1], c[2]]);
+          }
+        }
+        if (!moteCols.length) moteCols = [[180, 200, 205]];
+        return moteCols;
+      }
+
       function drawBookShape(bk) {
         var gx = Math.round(bk.x / px);
         var gy = Math.round(bk.y / px);
-        var d = bk.depth;
-        var cover = bk.tone < 0.5 ? [100, 76, 54] : [76, 88, 72];
-        fg.fill(cover[0], cover[1], cover[2], Math.round(200 * d + 40));
-        fg.rect(gx, gy, bk.w, bk.h);
-        fg.fill(226, 220, 204, Math.round(200 * d + 40));
-        fg.rect(gx + bk.w - 3, gy, 3, bk.h);
-        if (bk.open) {
-          fg.fill(226, 220, 204, Math.round(200 * d + 40));
-          fg.rect(gx + 1, gy - 2, bk.w - 2, 2);
+        if (!baseRGB) return;
+        if (!bk.patch) {
+          bk.patch = makePatch(bk, bk.open ? [BOOK_SRCS[0], BOOK_SRCS[1]] : [BOOK_SRCS[2], BOOK_SRCS[3]]);
         }
+        var d = bk.depth;
+        fg.tint(255, Math.round(200 * d + 40));
+        fg.image(bk.patch, gx, gy, bk.w, bk.h);
+        fg.noTint();
       }
 
       function drawBackBooks(t, dt, st) {
@@ -514,11 +565,14 @@
         }
         var gx = Math.round(pg.x / px);
         var gy = Math.round(pg.y / px);
-        fg.fill(226, 220, 204, Math.round(190 * pg.depth + 40));
-        fg.rect(gx, gy, pg.w, pg.h);
-        fg.fill(90, 100, 105, Math.round(140 * pg.depth + 30));
-        fg.rect(gx, gy + 1, pg.w, 1);
-        fg.rect(gx, gy + 3, pg.w, 1);
+        if (!baseRGB) return;
+        if (!pg.patch) {
+          var off = Math.floor(hash1(pg.phase * 53.3) * 4);
+          pg.patch = makePatch(pg, [{ x: 268 + off, y: 33 }]);
+        }
+        fg.tint(255, Math.round(190 * pg.depth + 40));
+        fg.image(pg.patch, gx, gy, pg.w, pg.h);
+        fg.noTint();
       }
 
       function drawMotes(t, st) {
@@ -529,12 +583,20 @@
           if (m.y < -4) { m.y = H + 4; m.x = Math.random() * W; }
           var gx = Math.round(m.x / px);
           var gy = Math.round(m.y / px);
-          fg.fill(180, 200, 205, 55);
+          if (!baseRGB) continue;
+          if (!m.col) {
+            var pal = motePalette();
+            m.col = pal[Math.floor(hash1(m.phase * 37.1) * pal.length) % pal.length];
+          }
+          fg.fill(m.col[0], m.col[1], m.col[2], 55);
           fg.rect(gx, gy, m.s, m.s);
         }
       }
 
       // Success: the creature breaks apart into rising pixel motes.
+      // Each mote is a piece of the creature: its colour is sampled
+      // from the still at the mote's birthplace, so the dissolving
+      // creature carries its own colours as it breaks apart.
       function drawDissolve(t, st) {
         var ps = st.dissolveP;
         for (var i = 0; i < dissolve.length; i++) {
@@ -546,8 +608,11 @@
           if (y < -10) continue;
           var gx = Math.round(x / px);
           var gy = Math.round(y / px);
-          var tone = 225 + Math.floor(25 * Math.sin(i * 12.9898));
-          fg.fill(tone, tone - 6, tone - 20, Math.round(220 * (1 - age * 0.5)));
+          if (!baseRGB) continue;
+          if (!d.col) {
+            d.col = basePx(Math.round(d.x / px), Math.round(d.y / px));
+          }
+          fg.fill(d.col[0], d.col[1], d.col[2], Math.round(220 * (1 - age * 0.5)));
           fg.rect(gx, gy, d.s, d.s);
         }
       }
@@ -609,76 +674,170 @@
         e.oy += (e.ty - e.oy) * ease;
       }
 
+      // Sample one pixel of the painted base (grid coords, clamped).
+      function basePx(x, y) {
+        x = Math.max(0, Math.min(GRID - 1, x | 0));
+        y = Math.max(0, Math.min(GRID - 1, y | 0));
+        var o = (y * GRID + x) * 3;
+        return [baseRGB[o], baseRGB[o + 1], baseRGB[o + 2]];
+      }
+      function lumC(c) { return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; }
+
+      // Sample one painted eye from the base: its cream, its dark
+      // pupil colour, its lid flesh, and its highlight. The painted
+      // pupil is centred in the eye; its radius is measured from the
+      // still (about 0.42 of the eye radius). srcX/srcY are the
+      // painted eye being sampled; for the in-place eyes they are the
+      // eye's own position, for the orbiting eyes they are the medium
+      // eye at 0.393, 0.509.
+      function analyzeEye(e) {
+        var sx = (e.srcX !== undefined ? e.srcX : e.x) * GRID;
+        var sy = (e.srcY !== undefined ? e.srcY : e.y) * GRID + (e.srcLidY || 0) * GRID;
+        var r = e.r * GRID * 1.06;
+        var sr = 0, sg = 0, sb = 0, sn = 0;
+        var dr = 0, dg = 0, db = 0, dn = 0;
+        var lr = 0, lg = 0, lb = 0, ln = 0;
+        var x, y, c, l;
+        for (y = Math.floor(sy - r); y <= Math.ceil(sy + r); y++) {
+          for (x = Math.floor(sx - r); x <= Math.ceil(sx + r); x++) {
+            var dx = x + 0.5 - sx, dy = y + 0.5 - sy;
+            if (dx * dx + dy * dy > r * r) continue;
+            c = basePx(x, y); l = lumC(c);
+            if (l > 165) { sr += c[0]; sg += c[1]; sb += c[2]; sn++; }
+            if (l < 60) { dr += c[0]; dg += c[1]; db += c[2]; dn++; }
+          }
+        }
+        var top = Math.floor(sy - r);
+        for (y = top - 6; y < top; y++) {
+          for (x = Math.floor(sx - r * 0.8); x <= Math.ceil(sx + r * 0.8); x++) {
+            c = basePx(x, y);
+            lr += c[0]; lg += c[1]; lb += c[2]; ln++;
+          }
+        }
+        e.scx = sx; e.scy = sy; e.rGrid = r;
+        e.scleraCol = sn > 0 ? [sr / sn, sg / sn, sb / sn] : [216, 208, 172];
+        if (dn > 0) {
+          e.darkCol = [dr / dn, dg / dn, db / dn];
+        } else {
+          var best = null, bestL = 1e9;
+          for (y = Math.floor(sy - r); y <= Math.ceil(sy + r); y++) {
+            for (x = Math.floor(sx - r); x <= Math.ceil(sx + r); x++) {
+              var ddx = x + 0.5 - sx, ddy = y + 0.5 - sy;
+              if (ddx * ddx + ddy * ddy > r * r) continue;
+              c = basePx(x, y); l = lumC(c);
+              if (l < bestL) { bestL = l; best = c; }
+            }
+          }
+          e.darkCol = best || [40, 45, 55];
+        }
+        e.lidCol = ln > 0 ? [lr / ln, lg / ln, lb / ln] : [44, 52, 60];
+        e.pupilR = r * 0.42;
+        var hl = null, hlL = 170, pr = e.pupilR;
+        for (y = Math.floor(sy - pr); y <= Math.ceil(sy + pr); y++) {
+          for (x = Math.floor(sx - pr); x <= Math.ceil(sx + pr); x++) {
+            var hdx = x + 0.5 - sx, hdy = y + 0.5 - sy;
+            if (hdx * hdx + hdy * hdy > pr * pr) continue;
+            c = basePx(x, y); l = lumC(c);
+            if (l > hlL) { hlL = l; hl = [x, y, c]; }
+          }
+        }
+        e.hl = hl;
+      }
+
       // One menacing eye: faint cold halo (small eyes only), deep dark
       // socket, cream sclera shadowed by a permanent heavy hooded lid,
       // dark iris, a pupil that jumps in whole-pixel saccades and
       // dilates while the cursor lingers, and a dim glint.
+      // One menacing eye, rebuilt from the painted eye's own pixels:
+      // the sclera is the painted sclera with its shading intact, the
+      // pupil is the painted pupil's dark cluster shifted in
+      // whole-pixel saccades, the lid is flesh sampled from the mass
+      // above the eye. No flat disc is drawn anywhere, so the eye
+      // reads as part of the painting, not a sticker on it.
       function drawPixelEye(e, t, dt, st, forceClosed, pupilScale) {
+        if (!baseRGB) return;
+        if (!e.scleraCol) analyzeEye(e);
         updateBlink(e, dt);
         updateEyeMotion(e, e.x * W, e.y * H, e.r * W, dt, st);
         var open = 1 - (e.blink > 0 ? Math.sin(Math.min(e.blink, 1) * Math.PI) : 0);
         if (forceClosed) open = 0;
-        var cx = e.x * GRID;
-        var cy = e.y * GRID + (e.lidY || 0) * GRID;
-        var r = e.r * GRID * 1.06;
+        // dst centre: where the eye is drawn. src centre: the painted
+        // eye the pixels come from (the same eye for in-place eyes,
+        // the medium eye at 0.393, 0.509 for the orbiting eyes).
+        var dcx = e.x * GRID;
+        var dcy = e.y * GRID + (e.lidY || 0) * GRID;
+        var scx = e.scx, scy = e.scy;
+        var r = e.rGrid;
+        var r2 = r * r;
         if (!e.isMain) {
           var pulse = 0.5 + 0.5 * Math.sin(t * 1.4 + (e.pulsePhase || 0));
-          disc(cx, cy, r * 1.35, [140, 190, 205, Math.round(16 + pulse * 18)]);
+          disc(dcx, dcy, r * 1.35, [140, 190, 205, Math.round(16 + pulse * 18)]);
         }
-        disc(cx, cy, r * 1.22, [8, 11, 15]);
-        disc(cx, cy, r, [216, 208, 172]);
         var lidDepth = e.lid || 0.16;
-        var lidRows = Math.ceil(lidDepth * 2 * r);
-        var top = Math.floor(cy - r);
-        for (var j = 0; j < lidRows; j++) {
-          var row = top + j;
-          var yc = row + 0.5;
-          var dy = yc - cy;
-          if (Math.abs(dy) > r) continue;
-          var hw = Math.sqrt(r * r - dy * dy);
-          var x0 = Math.ceil(cx - hw - 0.5);
-          var x1 = Math.floor(cx + hw - 0.5);
-          if (x1 >= x0) {
-            fg.fill(10, 14, 19);
-            fg.rect(x0, row, x1 - x0 + 1, 1);
-          }
-        }
-        fg.fill(5, 8, 11);
-        var edgeRow = top + lidRows;
-        var edy = edgeRow + 0.5 - cy;
-        if (Math.abs(edy) <= r) {
-          var ehw = Math.sqrt(r * r - edy * edy);
-          fg.rect(Math.ceil(cx - ehw - 0.5), edgeRow, Math.floor(cx + ehw - 0.5) - Math.ceil(cx - ehw - 0.5) + 1, 1);
-        }
+        var hoodRows = Math.ceil(lidDepth * 2 * r);
+        var blinkRows = open < 1 ? Math.ceil((1 - open) * 2 * r) : 0;
+        var coverRows = Math.max(hoodRows, blinkRows);
+        var top = Math.floor(dcy - r);
         var oxC = Math.round((e.ox || 0) / px);
         var oyC = Math.round((e.oy || 0) / px);
-        disc(cx + oxC, cy + oyC, r * 0.45, [150, 144, 120]);
         var linger = 1 + Math.min(mouseLinger / 3, 1) * 0.45;
-        var pr = Math.max(r * 0.27 * (e.pupilBase || 1) * linger * (pupilScale || 1), 1);
-        var pcx = cx + Math.round(oxC * 1.0);
-        var pcy = cy + Math.round(oyC * 1.0);
-        disc(pcx, pcy, pr, [5, 5, 8]);
-        fg.fill(255, 255, 255, 140);
-        fg.rect(Math.round(pcx - r * 0.18), Math.round(pcy - r * 0.2), 1, 1);
-        if (open < 1) {
-          var blinkRows = Math.ceil((1 - open) * 2 * r);
-          for (var k = 0; k < blinkRows; k++) {
-            var brow = top + k;
-            var byc = brow + 0.5;
-            var bdy = byc - cy;
-            if (Math.abs(bdy) > r) continue;
-            var bhw = Math.sqrt(r * r - bdy * bdy);
-            var bx0 = Math.ceil(cx - bhw - 0.5);
-            var bx1 = Math.floor(cx + bhw - 0.5);
-            if (bx1 >= bx0) {
-              fg.fill(44, 52, 60);
-              fg.rect(bx0, brow, bx1 - bx0 + 1, 1);
+        var pr = Math.max(e.pupilR * (e.pupilBase || 1) * linger * (pupilScale || 1), 1);
+        pr = Math.min(pr, r * 0.72); // keep a cream rim even fully dilated
+        var pcx = dcx + oxC, pcy = dcy + oyC;
+        var pr2 = pr * pr;
+        var scale = pr / e.pupilR;
+        for (var row = top; row <= Math.floor(dcy + r); row++) {
+          var yc = row + 0.5;
+          var dy = yc - dcy;
+          if (Math.abs(dy) > r) continue;
+          var hw = Math.sqrt(r2 - dy * dy);
+          var x0 = Math.ceil(dcx - hw - 0.5);
+          var x1 = Math.floor(dcx + hw - 0.5);
+          for (var x = x0; x <= x1; x++) {
+            var col;
+            if (row < top + coverRows) {
+              var jx = Math.round((hash1(row * 3.7) - 0.5) * 2);
+              col = basePx(scx + (x + 0.5 - dcx) + jx, scy + (row + 0.5 - dcy) - (coverRows + 3));
+            } else {
+              var pdx = x + 0.5 - pcx, pdy = row + 0.5 - pcy;
+              if (pdx * pdx + pdy * pdy <= pr2) {
+                var sox = pdx / scale, soy = pdy / scale;
+                var sl = Math.sqrt(sox * sox + soy * soy);
+                if (sl > e.pupilR * 0.95) { sox *= e.pupilR * 0.95 / sl; soy *= e.pupilR * 0.95 / sl; }
+                col = basePx(Math.round(scx + sox), Math.round(scy + soy));
+                if (lumC(col) > 140) {
+                  var v2 = 0.85 + 0.3 * hash1(x * 11 + row * 17);
+                  col = [e.darkCol[0] * v2, e.darkCol[1] * v2, e.darkCol[2] * v2];
+                }
+              } else {
+                col = basePx(scx + (x + 0.5 - dcx), scy + (row + 0.5 - dcy));
+                var odx = x + 0.5 - dcx, ody = row + 0.5 - dcy;
+                if (lumC(col) <= 140 && (odx * odx + ody * ody) <= (e.pupilR + 0.5) * (e.pupilR + 0.5)) {
+                  var od = Math.sqrt(odx * odx + ody * ody) || 1;
+                  var rx = Math.round(scx + odx / od * r * 0.85);
+                  var ry = Math.round(scy + ody / od * r * 0.85);
+                  var rc = basePx(rx, ry);
+                  if (lumC(rc) > 140) col = rc;
+                  else {
+                    var v = 0.94 + 0.12 * hash1(x * 7 + row * 13);
+                    col = [e.scleraCol[0] * v, e.scleraCol[1] * v, e.scleraCol[2] * v];
+                  }
+                }
+              }
             }
+            fg.fill(col[0], col[1], col[2]);
+            fg.rect(x, row, 1, 1);
           }
-          if (open < 0.15) {
-            fg.fill(64, 74, 82);
-            fg.rect(Math.round(cx - r * 0.8), Math.round(cy), Math.round(r * 1.6), 1);
-          }
+        }
+        if (e.hl) {
+          var hx = Math.round(pcx + (e.hl[0] + 0.5 - scx) * scale);
+          var hy = Math.round(pcy + (e.hl[1] + 0.5 - scy) * scale);
+          fg.fill(e.hl[2][0], e.hl[2][1], e.hl[2][2]);
+          fg.rect(hx, hy, 1, 1);
+        }
+        if (open < 0.15) {
+          fg.fill(e.lidCol[0], e.lidCol[1], e.lidCol[2]);
+          fg.rect(Math.round(dcx - r * 0.8), Math.round(dcy), Math.round(r * 1.6), 1);
         }
       }
 

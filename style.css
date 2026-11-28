@@ -102,3 +102,19 @@ button:hover {
   width: 100%;
   height: auto;
 }
+
+/* Ending scenes: live p5.js room compositions replacing the missing
+   ending images. Same sizing as the title sketch. */
+.ending-sketch {
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  line-height: 0;
+  background-color: #0a0e11;
+}
+
+.ending-sketch canvas {
+  display: block;
+  width: 100% !important;
+  height: auto !important;
+}

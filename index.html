@@ -379,7 +379,7 @@
         <div id="failure" class="story-segment">
             <div class="content-box">
                 <h1>The Call of Procrastinoth</h1>
-                <img src="Failedoutcome.webp" alt="Failure Image" width="100%">
+                <div class="ending-sketch" data-scene="failure" data-segment="failure"></div>
                 <p>The presence consumes you. You wake up hours later, your project incomplete, and you realize you've failed the class.</p>
                 <button data-function="restartStory">Restart from the beginning.</button>
             </div>
@@ -388,7 +388,7 @@
         <div id="success" class="story-segment">
             <div class="content-box">
                 <h1>The Call of Procrastinoth</h1>
-                <img src="Success.webp" alt="Success Image" width="100%">
+                <div class="ending-sketch" data-scene="success" data-segment="success"></div>
                 <p>You continue coding undeterred. The eldritch horror's whispers fade, and you find yourself in the zone, producing your best work ever. The project is a triumph, and you banish the procrastination entity for good.</p>
                 <button data-function="restartStory">Restart from the beginning.</button>
             </div>
@@ -397,7 +397,7 @@
         <div id="secret-ending" class="story-segment">
             <div class="content-box">
                 <h1>The Call of Procrastinoth</h1>
-                <img src="Secret ending.webp" alt="Secret Ending" width="100%">
+                <div class="ending-sketch" data-scene="secret-ending" data-segment="secret-ending"></div>
                 <p>You finish your project with your focus unbroken, every line of code written with intent. Procrastinoth's whispers fade to nothing, and for the first time the shadow in the corner of the room is gone. You did not just survive the night, you banished the horror completely, and your time is yours again.</p>
                 <button data-function="restartStory">Restart from the beginning.</button>
             </div>
@@ -406,7 +406,7 @@
         <div id="procrastination-loop" class="story-segment">
             <div class="content-box">
                 <h1>The Call of Procrastinoth</h1>
-                <img src="Failedoutcome.webp" alt="Procrastination Loop Image" width="100%">
+                <div class="ending-sketch" data-scene="procrastination-loop" data-segment="procrastination-loop"></div>
                 <p>You fall into a procrastination loop, losing track of time entirely. The presence wins, and you fail your project.</p>
                 <button data-function="escapeLoop">Try to escape the loop.</button>
                 <button data-function="restartStory">Restart from the beginning.</button>
@@ -415,6 +415,7 @@
     </div>
 
     <script defer src="monster.js"></script>
+    <script defer src="endings.js"></script>
     <script src="script.js"></script>
     <script>
         // Adaptive music: three stems (bed, tension, doom) start together on

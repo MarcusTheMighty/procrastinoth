@@ -22,7 +22,10 @@
 // flesh sampled from the mass above. Books are patches sampled from
 // real books in the still, pages from its paper, motes from its
 // light. No flat disc is drawn anywhere, so nothing reads as a
-// sticker on the painting. Each sketch mounts in a
+// sticker on the painting. The tentacles sway: a slow sine warp of the
+// base's own pixels in the creature's region, so the mass wriggles
+// while the room, desk, window and eyes stay still (the sway fades as
+// the creature dissolves in the success scene). Each sketch mounts in a
 // .ending-sketch div inside its story segment and pauses when that
 // segment is not active, so only the visible scene runs. 30fps, pixel
 // density capped at 1.5. If p5.js fails to load, this file does
@@ -223,6 +226,112 @@
         base.updatePixels();
       }
 
+      // Tentacle sway: a slow sine warp of the base's own pixels in the
+      // creature's region, so the tentacles wriggle while everything else
+      // stays pixel-identical. The displacement is a low-frequency sine
+      // field (about one cycle across the creature) with a 9-11 second
+      // period and at most 2 cells of amplitude, so it reads as a living
+      // creature, not a wobbling photo. A 1024-entry sine lookup table
+      // keeps the per-frame cost to array indexing: per warp pixel the
+      // frame only looks up two table entries and copies one pixel.
+      // The mask is geometric, verified against the still: an ellipse
+      // around the mass center with smooth falloff, minus the window,
+      // desk and chair, bookshelf, and floor, and minus a margin around
+      // every eye (the eyes are drawn after the warp from unwarped
+      // samples, so they stay locked while the face shifts under them).
+      // The warp is applied when the base is copied into the frame
+      // buffer; the books, eyes, and motes draw on top, untouched.
+      // In the success scene the sway fades as the creature dissolves.
+      var SIN_LUT = null;
+      var warpAmp = null; // Float32Array GRID*GRID: 0 outside the warp region
+      var warpPhX = null; // Int32Array: sine-table index offset, x axis
+      var warpPhY = null; // Int32Array: sine-table index offset, y axis
+      var WARP_AMP = 2.0; // max displacement, in grid cells
+      var WARP_WX = Math.PI * 2 / 9; // ~9s period, x axis
+      var WARP_WY = Math.PI * 2 / 11; // ~11s period, y axis
+
+      function frac1(v) { return v - Math.floor(v); }
+
+      function buildWarp() {
+        if (!baseRGB) return;
+        SIN_LUT = new Float32Array(1024);
+        for (var i = 0; i < 1024; i++) SIN_LUT[i] = Math.sin(i / 1024 * Math.PI * 2);
+        warpAmp = new Float32Array(GRID * GRID);
+        warpPhX = new Int32Array(GRID * GRID);
+        warpPhY = new Int32Array(GRID * GRID);
+        var eyes = MAIN_EYES.concat(MEDIUM_EYES);
+        for (var y = 0; y < GRID; y++) {
+          var fy = (y + 0.5) / GRID;
+          for (var x = 0; x < GRID; x++) {
+            var fx = (x + 0.5) / GRID;
+            var ex = (fx - CX) / 0.48, ey = (fy - CY) / 0.40;
+            var d = Math.sqrt(ex * ex + ey * ey);
+            var m = d >= 1 ? 0 : (d < 0.55 ? 1 : 1 - (d - 0.55) / 0.45);
+            m = m * m * (3 - 2 * m); // smoothstep falloff: no seam at the edge
+            if (m <= 0) continue;
+            if (fx < 0.31 && fy < 0.52) m = 0; // window and blinds
+            else if (fy > 0.70 && fx < 0.68) m = 0; // desk and chair
+            else if (fx > 0.88 && fy < 0.62) m = 0; // bookshelf
+            else if (fy > 0.88) m = 0; // floor
+            if (m > 0) {
+              for (var e = 0; e < eyes.length; e++) {
+                var edx = fx - eyes[e].x, edy = fy - eyes[e].y;
+                var er = Math.sqrt(edx * edx + edy * edy) / eyes[e].r;
+                if (er < 1.4) { m = 0; break; }
+                if (er < 2.2) m *= (er - 1.4) / 0.8;
+              }
+            }
+            if (m <= 0.02) continue;
+            var idx = y * GRID + x;
+            warpAmp[idx] = m * WARP_AMP;
+            warpPhX[idx] = Math.floor(frac1(fy * 1.2 + fx * 0.7) * 1024) & 1023;
+            warpPhY[idx] = Math.floor(frac1(fx * 0.9 - fy * 0.6) * 1024) & 1023;
+          }
+        }
+      }
+
+      // Copy the base into the frame buffer with the warp applied:
+      // every pixel is copied from the base, and pixels inside the warp
+      // region are sampled from a slowly shifting position. fade blends
+      // the base with bgCol (the scene's ground colour) where the still
+      // fades; warpMul scales the sway (the dissolving creature stills).
+      function drawWarpedBase(t, fade, bgCol, warpMul) {
+        var wm = (warpMul === undefined || warpMul === null) ? 1 : warpMul;
+        var ampMod = (0.75 + 0.25 * Math.sin(t * 0.45)) * wm;
+        var tix = Math.floor(t * WARP_WX / (Math.PI * 2) * 1024) & 1023;
+        var tiy = Math.floor(t * WARP_WY / (Math.PI * 2) * 1024) & 1023;
+        var a = (fade === undefined || fade === null) ? 1 : fade;
+        var ia = 1 - a;
+        fg.loadPixels();
+        var fp = fg.pixels;
+        var i = 0;
+        for (var y = 0; y < GRID; y++) {
+          for (var x = 0; x < GRID; x++, i++) {
+            var w = warpAmp[i];
+            var src = i;
+            if (w > 0 && ampMod > 0.01) {
+              var dx = Math.round(w * ampMod * SIN_LUT[(warpPhX[i] + tix) & 1023]);
+              var dy = Math.round(w * ampMod * SIN_LUT[(warpPhY[i] + tiy) & 1023]);
+              var sx = x + dx;
+              if (sx < 0) sx = 0; else if (sx >= GRID) sx = GRID - 1;
+              var sy = y + dy;
+              if (sy < 0) sy = 0; else if (sy >= GRID) sy = GRID - 1;
+              src = sy * GRID + sx;
+            }
+            var o = i * 4, s = src * 3;
+            if (a >= 1 || !bgCol) {
+              fp[o] = baseRGB[s]; fp[o + 1] = baseRGB[s + 1]; fp[o + 2] = baseRGB[s + 2];
+            } else {
+              fp[o] = Math.round(a * baseRGB[s] + ia * bgCol[0]);
+              fp[o + 1] = Math.round(a * baseRGB[s + 1] + ia * bgCol[1]);
+              fp[o + 2] = Math.round(a * baseRGB[s + 2] + ia * bgCol[2]);
+            }
+            fp[o + 3] = 255;
+          }
+        }
+        fg.updatePixels();
+      }
+
       // Scene state for this frame, derived from sceneT.
       function stateFor(t) {
         var st = {
@@ -289,6 +398,7 @@
         buildScene();
         try {
           buildBase();
+          buildWarp();
           fg = p.createGraphics(GRID, GRID);
           fg.pixelDensity(1);
           fg.noStroke();
@@ -402,9 +512,18 @@
           fg.fill(Math.round(9 + 159 * ps), Math.round(13 + 119 * ps), Math.round(17 + 65 * ps));
           fg.rect(0, 0, GRID, GRID);
         }
-        fg.tint(255, Math.round(255 * st.fade));
-        fg.image(base, 0, 0);
-        fg.noTint();
+        // The warped base, blended with the scene's ground colour
+        // where the still fades (success, secret). The background
+        // rects above are overwritten by the blend, kept as a safety
+        // net. The sway fades as the creature dissolves.
+        var bgCol = null;
+        if (scene === 'secret-ending') bgCol = [238, 240, 232];
+        else if (st.dissolveP > 0) {
+          var ps2 = st.dissolveP;
+          bgCol = [Math.round(9 + 159 * ps2), Math.round(13 + 119 * ps2), Math.round(17 + 65 * ps2)];
+        }
+        var warpMul = st.dissolveP > 0 ? 1 - 0.8 * st.dissolveP : 1;
+        drawWarpedBase(t, st.fade, bgCol, warpMul);
         drawBackBooks(t, dt, st);
         if (st.creature) {
           drawEyes(t, dt, st);

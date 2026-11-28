@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Call of Procrastinoth</title>
+    <link rel="stylesheet" href="style.css">
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+</head>
+<body>
+    <audio id="music-bed" loop preload="auto">
+        <source src="Procrastinoth%20Bed.ogg" type="audio/ogg">
+        <source src="Procrastinoth%20Bed.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="music-tension" loop preload="auto">
+        <source src="Procrastinoth%20Tension.ogg" type="audio/ogg">
+        <source src="Procrastinoth%20Tension.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="music-doom" loop preload="auto">
+        <source src="Procrastinoth%20Doom.ogg" type="audio/ogg">
+        <source src="Procrastinoth%20Doom.mp3" type="audio/mpeg">
+    </audio>
+    <div id="story-container">
+        <!-- HUD: Focus meter, deadline clock, and break counter -->
+        <div id="hud">
+            <div class="hud-row">
+                <span class="hud-label">Focus</span>
+                <div class="hud-meter"><div id="focus-bar"></div></div>
+                <span id="focus-value">70</span>
+            </div>
+            <div class="hud-row hud-meta">
+                <span>Time left: <span id="time-value">8h 00m</span></span>
+                <span>Breaks: <span id="break-value">0</span></span>
+            </div>
+            <div class="hud-row">
+                <button id="mute-btn" type="button">Mute music</button>
+            </div>
+        </div>
+        <!-- Introduction Segments -->
+        <div id="intro1" class="story-segment active">
+            <div class="content-box">
+                <h1>The Call of Procrastinoth</h1>
+                <div id="monster-sketch"><img id="monster-fallback" src="The Call of Procrastinoth.webp" alt="Procrastinoth" width="100%"></div>
+                <p>In the shadowed corners of reality lies Procrastinoth, an ancient eldritch horror feeding on lost time and unrealized potential.</p>
+                <button data-function="intro2">Next</button>
+            </div>
+        </div>
+        <div id="intro2" class="story-segment">
+            <div class="content-box">
+                <p>Born from primordial chaos and cast into the void, it thrives in the minds of mortals, luring them into the depths of procrastination.</p>
+                <button data-function="intro3">Next</button>
+            </div>
+        </div>
+        <div id="intro3" class="story-segment">
+            <div class="content-box">
+                <p>Procrastinoth's influence is felt in the allure of distraction and the comforting call of delay. Its tendrils reach into your very soul, ensnaring your dreams and dragging them into a mire of inactivity.</p>
+                <button data-function="intro4">Next</button>
+            </div>
+        </div>
+        <div id="intro4" class="story-segment">
+            <div class="content-box">
+                <p>But hope remains. Recognize the creeping influence of Procrastinoth and muster the strength to resist. The battle is within you, a test of will and focus. With every small, consistent step towards productivity, you can break free from its grasp and reclaim your time.</p>
+                <p>As you begin this journey, remember the name of your foe. In knowing Procrastinoth, you hold the key to overcoming its dark embrace. The fight is yours—resist and conquer.</p>
+                <button data-function="startStory">Start the Battle</button>
+            </div>
+        </div>
+
+        <!-- Start Segment -->
+        <div id="start" class="story-segment">
+            <div class="content-box">
+                <h1>The Call of Procrastinoth</h1>
+                <p>You sit at your desk, determined to finish your final project. The room is quiet, but you feel an eerie presence. There's a sense that something is watching, waiting to strike.</p>
+                <button data-function="segment1">Start coding immediately.</button>
+                <button data-function="segment2">Take a quick break first.</button>
+                <button data-function="segment3">Do some research on productivity techniques.</button>
+            </div>
+        </div>
+
+        <!-- Segment 1 -->
+        <div id="segment1" class="story-segment">
+            <div class="content-box">
+                <p>You start coding immediately, but the presence tries to distract you. Stay focused!</p>
+                <button data-function="segment4">Stay focused and continue coding.</button>
+                <button data-function="segment5">Check social media quickly.</button>
+                <button data-function="segment6">Read a productivity article.</button>
+            </div>
+        </div>
+
+        <!-- Segment 2 -->
+        <div id="segment2" class="story-segment">
+            <div class="content-box">
+                <p>You decide to take a quick break. As you step away from your desk, the presence seems to grow stronger...</p>
+                <button data-function="segment7">Return to coding.</button>
+                <button data-function="segment8">Watch a YouTube video.</button>
+                <button data-function="segment9">Make a cup of coffee.</button>
+            </div>
+        </div>
+
+        <!-- Segment 3 -->
+        <div id="segment3" class="story-segment">
+            <div class="content-box">
+                <p>You decide to research productivity techniques. The more you read, the more you feel the presence growing stronger...</p>
+                <button data-function="segment10">Return to coding.</button>
+                <button data-function="segment11">Continue researching.</button>
+                <button data-function="segment12">Take a short nap to refresh your mind.</button>
+            </div>
+        </div>
+
+        <!-- Segment 4 -->
+        <div id="segment4" class="story-segment">
+            <div class="content-box">
+                <p>You continue coding with determination. The presence is still there, but you manage to stay focused.</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+                <button data-function="segment14">Check your phone for notifications.</button>
+            </div>
+        </div>
+
+        <!-- Segment 5 -->
+        <div id="segment5" class="story-segment">
+            <div class="content-box">
+                <p>You get distracted by social media, and time slips away quickly...</p>
+                <button data-function="procrastinationLoop">Continue browsing.</button>
+                <button data-function="segment15">Close social media and return to coding.</button>
+                <button data-function="segment16">Watch a video on time management.</button>
+            </div>
+        </div>
+
+        <!-- Segment 6 -->
+        <div id="segment6" class="story-segment">
+            <div class="content-box">
+                <p>You read a productivity article, but find yourself reading more and more articles...</p>
+                <button data-function="procrastinationLoop">Read another article.</button>
+                <button data-function="segment17">Close the articles and return to coding.</button>
+                <button data-function="segment18">Organize your workspace.</button>
+            </div>
+        </div>
+
+        <!-- Segment 7 -->
+        <div id="segment7" class="story-segment">
+            <div class="content-box">
+                <p>You return to coding, but find it hard to concentrate after the break...</p>
+                <button data-function="segment19">Push through and keep coding.</button>
+                <button data-function="segment20">Take another short break.</button>
+                <button data-function="segment21">Stretch and do some exercises.</button>
+            </div>
+        </div>
+
+        <!-- Segment 8 -->
+        <div id="segment8" class="story-segment">
+            <div class="content-box">
+                <p>You watch a YouTube video, and before you know it, hours have passed...</p>
+                <button data-function="procrastinationLoop">Watch another video.</button>
+                <button data-function="segment22">Close YouTube and return to coding.</button>
+                <button data-function="segment23">Read comments on the video.</button>
+            </div>
+        </div>
+
+        <!-- Segment 9 -->
+        <div id="segment9" class="story-segment">
+            <div class="content-box">
+                <p>You make a cup of coffee, but end up chatting with a housemate...</p>
+                <button data-function="procrastinationLoop">Continue chatting.</button>
+                <button data-function="segment24">Return to coding.</button>
+                <button data-function="segment25">Make another cup of coffee.</button>
+            </div>
+        </div>
+
+        <!-- Segment 10 -->
+        <div id="segment10" class="story-segment">
+            <div class="content-box">
+                <p>You return to coding with new knowledge, but find it hard to implement...</p>
+                <button data-function="segment26">Keep trying to implement new techniques.</button>
+                <button data-function="segment27">Return to your usual coding method.</button>
+                <button data-function="segment28">Take a short break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 11 -->
+        <div id="segment11" class="story-segment">
+            <div class="content-box">
+                <p>You continue researching productivity techniques, and lose track of time...</p>
+                <button data-function="procrastinationLoop">Research more.</button>
+                <button data-function="segment29">Return to coding.</button>
+                <button data-function="segment30">Organize your notes.</button>
+            </div>
+        </div>
+
+        <!-- Segment 12 -->
+        <div id="segment12" class="story-segment">
+            <div class="content-box">
+                <p>You take a nap to refresh your mind, but wake up hours later...</p>
+                <button data-function="procrastinationLoop">Snooze a bit more.</button>
+                <button data-function="segment31">Get up and start coding immediately.</button>
+                <button data-function="segment32">Have a cup of coffee first.</button>
+            </div>
+        </div>
+
+        <!-- Segment 13 -->
+        <div id="segment13" class="story-segment">
+            <div class="content-box">
+                <p>You take another break, but the presence grows stronger...</p>
+                <button data-function="procrastinationLoop">Continue taking breaks.</button>
+                <button data-function="segment4">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 14 -->
+        <div id="segment14" class="story-segment">
+            <div class="content-box">
+                <p>You check your phone for notifications, and time slips away...</p>
+                <button data-function="procrastinationLoop">Keep checking notifications.</button>
+                <button data-function="segment24">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 15 -->
+        <div id="segment15" class="story-segment">
+            <div class="content-box">
+                <p>You close social media and return to coding...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 16 -->
+        <div id="segment16" class="story-segment">
+            <div class="content-box">
+                <p>You watch a video on time management, but get distracted by other videos...</p>
+                <button data-function="procrastinationLoop">Watch more videos.</button>
+                <button data-function="segment15">Close video and return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 17 -->
+        <div id="segment17" class="story-segment">
+            <div class="content-box">
+                <p>You close the articles and return to coding...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 18 -->
+        <div id="segment18" class="story-segment">
+            <div class="content-box">
+                <p>You organize your workspace, but the presence distracts you again...</p>
+                <button data-function="procrastinationLoop">Continue organizing.</button>
+                <button data-function="segment15">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 19 -->
+        <div id="segment19" class="story-segment">
+            <div class="content-box">
+                <p>You push through and keep coding, ignoring the presence...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+            </div>
+        </div>
+
+        <!-- Segment 20 -->
+        <div id="segment20" class="story-segment">
+            <div class="content-box">
+                <p>You take another short break, but the presence grows stronger...</p>
+                <button data-function="procrastinationLoop">Continue taking breaks.</button>
+                <button data-function="segment4">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 21 -->
+        <div id="segment21" class="story-segment">
+            <div class="content-box">
+                <p>You stretch and do some exercises, feeling a bit better...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 22 -->
+        <div id="segment22" class="story-segment">
+            <div class="content-box">
+                <p>You close YouTube and return to coding...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 23 -->
+        <div id="segment23" class="story-segment">
+            <div class="content-box">
+                <p>You read comments on the video, getting further distracted...</p>
+                <button data-function="procrastinationLoop">Continue reading comments.</button>
+                <button data-function="segment22">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 24 -->
+        <div id="segment24" class="story-segment">
+            <div class="content-box">
+                <p>You return to coding, determined to finish...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 25 -->
+        <div id="segment25" class="story-segment">
+            <div class="content-box">
+                <p>You make another cup of coffee, but the presence distracts you again...</p>
+                <button data-function="procrastinationLoop">Continue making coffee.</button>
+                <button data-function="segment24">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 26 -->
+        <div id="segment26" class="story-segment">
+            <div class="content-box">
+                <p>You keep trying to implement new techniques, but struggle...</p>
+                <button data-function="segment27">Return to your usual coding method.</button>
+                <button data-function="segment28">Take a short break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 27 -->
+        <div id="segment27" class="story-segment">
+            <div class="content-box">
+                <p>You return to your usual coding method and start making progress...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 28 -->
+        <div id="segment28" class="story-segment">
+            <div class="content-box">
+                <p>You take a short break, feeling a bit refreshed...</p>
+                <button data-function="procrastinationLoop">Continue taking breaks.</button>
+                <button data-function="segment4">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 29 -->
+        <div id="segment29" class="story-segment">
+            <div class="content-box">
+                <p>You return to coding, determined to finish...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 30 -->
+        <div id="segment30" class="story-segment">
+            <div class="content-box">
+                <p>You organize your notes, but the presence distracts you again...</p>
+                <button data-function="procrastinationLoop">Continue organizing notes.</button>
+                <button data-function="segment29">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Segment 31 -->
+        <div id="segment31" class="story-segment">
+            <div class="content-box">
+                <p>You get up and start coding immediately, feeling a bit better...</p>
+                <button data-function="finishCoding">Finish your project.</button>
+                <button data-function="segment13">Take another break.</button>
+            </div>
+        </div>
+
+        <!-- Segment 32 -->
+        <div id="segment32" class="story-segment">
+            <div class="content-box">
+                <p>You have a cup of coffee first, feeling a bit refreshed...</p>
+                <button data-function="procrastinationLoop">Continue taking breaks.</button>
+                <button data-function="segment4">Return to coding.</button>
+            </div>
+        </div>
+
+        <!-- Failure and Success Outcomes -->
+        <div id="failure" class="story-segment">
+            <div class="content-box">
+                <h1>The Call of Procrastinoth</h1>
+                <img src="Failedoutcome.webp" alt="Failure Image" width="100%">
+                <p>The presence consumes you. You wake up hours later, your project incomplete, and you realize you've failed the class.</p>
+                <button data-function="restartStory">Restart from the beginning.</button>
+            </div>
+        </div>
+
+        <div id="success" class="story-segment">
+            <div class="content-box">
+                <h1>The Call of Procrastinoth</h1>
+                <img src="Success.webp" alt="Success Image" width="100%">
+                <p>You continue coding undeterred. The eldritch horror's whispers fade, and you find yourself in the zone, producing your best work ever. The project is a triumph, and you banish the procrastination entity for good.</p>
+                <button data-function="restartStory">Restart from the beginning.</button>
+            </div>
+        </div>
+
+        <div id="secret-ending" class="story-segment">
+            <div class="content-box">
+                <h1>The Call of Procrastinoth</h1>
+                <img src="Secret ending.webp" alt="Secret Ending" width="100%">
+                <p>You finish your project with your focus unbroken, every line of code written with intent. Procrastinoth's whispers fade to nothing, and for the first time the shadow in the corner of the room is gone. You did not just survive the night, you banished the horror completely, and your time is yours again.</p>
+                <button data-function="restartStory">Restart from the beginning.</button>
+            </div>
+        </div>
+
+        <div id="procrastination-loop" class="story-segment">
+            <div class="content-box">
+                <h1>The Call of Procrastinoth</h1>
+                <img src="Failedoutcome.webp" alt="Procrastination Loop Image" width="100%">
+                <p>You fall into a procrastination loop, losing track of time entirely. The presence wins, and you fail your project.</p>
+                <button data-function="escapeLoop">Try to escape the loop.</button>
+                <button data-function="restartStory">Restart from the beginning.</button>
+            </div>
+        </div>
+    </div>
+
+    <script defer src="monster.js"></script>
+    <script src="script.js"></script>
+    <script>
+        // Adaptive music: three stems (bed, tension, doom) start together on
+        // the player's first tap or click (browsers block autoplay with
+        // sound). Every half second the mix follows the game: tension rises
+        // as Focus falls, doom rises when time runs low, Focus is critical,
+        // or the player is stuck in the loop.
+        (function () {
+            var bed = document.getElementById('music-bed');
+            var tension = document.getElementById('music-tension');
+            var doom = document.getElementById('music-doom');
+            var btn = document.getElementById('mute-btn');
+            if (!bed || !tension || !doom) return;
+            var stems = [bed, tension, doom];
+            var volumes = { bed: 0.5, tension: 0, doom: 0 };
+            bed.volume = 0.5;
+            tension.volume = 0;
+            doom.volume = 0;
+            var started = false;
+
+            function readFocus() {
+                var el = document.getElementById('focus-value');
+                var v = el ? parseInt(el.textContent, 10) : 70;
+                return isNaN(v) ? 70 : v;
+            }
+            function readMinutesLeft() {
+                var el = document.getElementById('time-value');
+                if (!el) return 480;
+                var m = el.textContent.match(/(\d+)h\s*(\d+)m/);
+                if (!m) return 480;
+                return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+            }
+            function inLoop() {
+                var active = document.querySelector('.story-segment.active');
+                return !!(active && active.id === 'procrastination-loop');
+            }
+            function mix() {
+                var focus = readFocus();
+                var mins = readMinutesLeft();
+                var tensionTarget = 0;
+                if (focus < 60) tensionTarget = Math.min(0.3, (60 - focus) / 30 * 0.3);
+                var doomTarget = 0;
+                if (mins < 60) doomTarget = Math.max(doomTarget, (60 - mins) / 60 * 0.35);
+                if (focus < 30) doomTarget = Math.max(doomTarget, (30 - focus) / 30 * 0.35);
+                if (inLoop()) doomTarget = Math.max(doomTarget, 0.4);
+                var targets = {
+                    bed: 0.5 - doomTarget * 0.3,
+                    tension: tensionTarget,
+                    doom: doomTarget
+                };
+                for (var key in targets) {
+                    volumes[key] += (targets[key] - volumes[key]) * 0.15;
+                }
+                bed.volume = volumes.bed;
+                tension.volume = volumes.tension;
+                doom.volume = volumes.doom;
+            }
+            function startMusic() {
+                if (started) return;
+                stems.forEach(function (a) {
+                    var p = a.play();
+                    if (p && p.then) {
+                        p.then(function () { started = true; })
+                         .catch(function () { /* wait for the next tap */ });
+                    } else {
+                        started = true;
+                    }
+                });
+            }
+            document.addEventListener('pointerdown', startMusic);
+            document.addEventListener('click', startMusic);
+            setInterval(mix, 500);
+            if (btn) {
+                btn.addEventListener('click', function () {
+                    var muted = !bed.muted;
+                    stems.forEach(function (a) { a.muted = muted; });
+                    btn.textContent = muted ? 'Unmute music' : 'Mute music';
+                });
+            }
+        })();
+    </script>
+</body>
+</html>

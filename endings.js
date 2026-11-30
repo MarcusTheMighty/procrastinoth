@@ -14,8 +14,8 @@
 //
 // - failure: the man, his shadow, and the circled deadline. The room
 //   darkens, the frame zooms slowly in, the window light dies.
-// - success: the creature weakens and dissolves into smoke and
-//   drifting pages. Warm light returns and the creature breaks apart
+// - success: the creature weakens and dissolves into smoke.
+//   Warm light returns and the creature breaks apart
 //   into rising pixel motes.
 // - secret ending: still and gone. The bright empty room, a faint
 //   ghost of smoke, the last motes rising.
@@ -23,13 +23,12 @@
 //   the creature receding into smoke at the edges of the room. The
 //   light is halfway back toward morning.
 // - procrastination loop: restless circling. The whole scene slowly
-//   turns while pixel books and a ring of eyes orbit the room.
+//   turns while a ring of eyes orbits the room.
 //
 // The living eyes are rebuilt from the painted eye's own pixels,
 // as on the title: the sclera is the painted sclera, the pupil is
 // the painted pupil's dark cluster shifted in place, the lid is
-// flesh sampled from the mass above. Books are patches sampled from
-// real books in the still, pages from its paper, motes from its
+// flesh sampled from the mass above. Motes are sampled from its
 // light. No flat disc is drawn anywhere, so nothing reads as a
 // sticker on the painting. The tentacles sway: a slow sine warp of the
 // base's own pixels in the creature's region, so the mass wriggles
@@ -105,8 +104,6 @@
       var mainEyes = [];
       var mediumEyes = [];
       var orbitEyes = [];
-      var books = [];
-      var pages = [];
       var motes = [];
       var dissolve = [];
       var mouseLinger = 0;
@@ -146,41 +143,6 @@
             orbitR: W * (0.14 + rnd() * 0.24),
             orbitA: (o / 10) * Math.PI * 2,
             orbitSpeed: (0.10 + rnd() * 0.12) * (rnd() < 0.5 ? -1 : 1)
-          });
-        }
-        books = [];
-        for (var b = 0; b < 12; b++) {
-          books.push({
-            x: rnd() * W,
-            y: rnd() * H * 0.8,
-            w: 8 + Math.floor(rnd() * 8),
-            h: 5 + Math.floor(rnd() * 4),
-            angle: (rnd() - 0.5) * 0.9,
-            spin: (rnd() - 0.5) * 0.12,
-            drift: 0.1 + rnd() * 0.25,
-            phase: rnd() * Math.PI * 2,
-            open: rnd() < 0.4,
-            tone: rnd(),
-            depth: 0.55 + rnd() * 0.45,
-            orbitR: W * (0.12 + rnd() * 0.22),
-            orbitA: rnd() * Math.PI * 2,
-            orbitSpeed: (0.08 + rnd() * 0.14) * (rnd() < 0.5 ? -1 : 1)
-          });
-        }
-        pages = [];
-        for (var pg = 0; pg < 10; pg++) {
-          pages.push({
-            x: rnd() * W,
-            y: rnd() * H,
-            w: 4, h: 6,
-            angle: (rnd() - 0.5) * 0.8,
-            spin: (rnd() - 0.5) * 0.3,
-            vy: 0.2 + rnd() * 0.3,
-            phase: rnd() * Math.PI * 2,
-            depth: 0.55 + rnd() * 0.45,
-            orbitR: W * (0.15 + rnd() * 0.25),
-            orbitA: rnd() * Math.PI * 2,
-            orbitSpeed: (0.1 + rnd() * 0.16) * (rnd() < 0.5 ? -1 : 1)
           });
         }
         motes = [];
@@ -268,7 +230,7 @@
       // every eye (the eyes are drawn after the warp from unwarped
       // samples, so they stay locked while the face shifts under them).
       // The warp is applied when the base is copied into the frame
-      // buffer; the books, eyes, and motes draw on top, untouched.
+      // buffer; the eyes and motes draw on top, untouched.
       // In the success scene the sway fades as the creature dissolves.
       var SIN_LUT = null;
       var warpAmp = null; // Float32Array GRID*GRID: 0 outside the warp region
@@ -367,7 +329,7 @@
           zoom: 1, pupilScale: 1,
           breathRate: 0.45, breathAmp: 1, tempoMul: 1,
           saccadeMul: 1, glanceMul: 1, closedCount: 0, orbit: false,
-          creature: true, fallMul: 1, moteMul: 1, bookDrift: 1,
+          creature: true, moteMul: 1,
           bloom: 0, dissolveP: 0, rotateAmp: 0,
           windowDark: 0, fade: 1, warp: 1
         };
@@ -385,14 +347,12 @@
           st.light = 1 - 0.3 * pf;
           st.zoom = 1 + 0.16 * pf;
           st.breathRate = 0.45 + 0.35 * pf;
-          st.fallMul = 1 + 2 * pf;
           st.tempoMul = 1 + 0.6 * pf;
         } else if (scene === 'half-finished') {
           st.creature = false; // the painted smoke carries the scene; title-measured eyes would land on the man's face
           st.warp = 0; // the man's head sits inside the warp region and would wobble
           st.warm = 0.25; // halfway toward the success ending's warm light
           st.moteMul = 1.5;
-          st.bookDrift = 0.5;
         } else if (scene === 'success') {
           var ps = Math.min(sceneT / 12, 1);
           st.creature = false; // the painted creature dissolves on its own; code eyes would double it
@@ -409,7 +369,6 @@
           st.light = 1.0;
           st.warm = 0.5;
           st.moteMul = 2.2;
-          st.bookDrift = 0.15;
           st.bloom = 0; // the image is already bright; no wash over it
           st.fade = 1; // the room shows at full strength, not as a faint ghost
         } else if (scene === 'procrastination-loop') {
@@ -580,13 +539,11 @@
         }
         var warpMul = st.warp === 0 ? 0 : (st.dissolveP > 0 ? 1 - 0.8 * st.dissolveP : 1);
         drawWarpedBase(t, st.fade, bgCol, warpMul);
-        drawBackBooks(t, dt, st);
         if (st.creature) {
           drawEyes(t, dt, st);
         }
         if (st.orbit) drawOrbitEyes(t, dt, st);
         if (st.dissolveP > 0) drawDissolve(t, st);
-        drawFrontBooks(t, dt, st);
         drawMotes(t, st);
       }
 
@@ -641,30 +598,6 @@
         ctx.fillRect(0, 0, W, H);
       }
 
-      // Book patch sources: real book regions in the still (grid
-      // coords). Same sources as the title sketch.
-      var BOOK_SRCS = [
-        { x: 264, y: 30 },
-        { x: 260, y: 162 },
-        { x: 244, y: 246 },
-        { x: 58, y: 182 }
-      ];
-      // One patch per book, made once from the base and reused.
-      function makePatch(bk, srcs) {
-        var src = srcs[Math.floor(hash1(bk.phase * 91.7) * srcs.length) % srcs.length];
-        var g = p.createGraphics(bk.w, bk.h);
-        g.pixelDensity(1);
-        g.loadPixels();
-        for (var y = 0; y < bk.h; y++) {
-          for (var x = 0; x < bk.w; x++) {
-            var c = basePx(src.x + x, src.y + y);
-            var o = (y * bk.w + x) * 4;
-            g.pixels[o] = c[0]; g.pixels[o + 1] = c[1]; g.pixels[o + 2] = c[2]; g.pixels[o + 3] = 255;
-          }
-        }
-        g.updatePixels();
-        return g;
-      }
       var moteCols = null;
       function motePalette() {
         if (moteCols) return moteCols;
@@ -677,77 +610,6 @@
         }
         if (!moteCols.length) moteCols = [[180, 200, 205]];
         return moteCols;
-      }
-
-      function drawBookShape(bk) {
-        var gx = Math.round(bk.x / px);
-        var gy = Math.round(bk.y / px);
-        if (!baseRGB) return;
-        if (!bk.patch) {
-          bk.patch = makePatch(bk, bk.open ? [BOOK_SRCS[0], BOOK_SRCS[1]] : [BOOK_SRCS[2], BOOK_SRCS[3]]);
-        }
-        var d = bk.depth;
-        fg.tint(255, Math.round(200 * d + 40));
-        fg.image(bk.patch, gx, gy, bk.w, bk.h);
-        fg.noTint();
-      }
-
-      function drawBackBooks(t, dt, st) {
-        for (var i = 0; i < books.length; i++) {
-          var bk = books[i];
-          if (bk.depth < 0.8) stepBook(bk, t, dt, st);
-        }
-        for (var j = 0; j < pages.length; j++) {
-          var pg = pages[j];
-          if (pg.depth < 0.8) stepPage(pg, t, dt, st);
-        }
-      }
-
-      function drawFrontBooks(t, dt, st) {
-        for (var i = 0; i < books.length; i++) {
-          var bk = books[i];
-          if (bk.depth >= 0.8) stepBook(bk, t, dt, st);
-        }
-        for (var j = 0; j < pages.length; j++) {
-          var pg = pages[j];
-          if (pg.depth >= 0.8) stepPage(pg, t, dt, st);
-        }
-      }
-
-      function stepBook(bk, t, dt, st) {
-        if (scene === 'procrastination-loop') {
-          bk.orbitA += bk.orbitSpeed * dt;
-          bk.x = W * CX + Math.cos(bk.orbitA) * bk.orbitR;
-          bk.y = H * CY + Math.sin(bk.orbitA) * bk.orbitR * 0.8;
-        } else {
-          bk.x += Math.sin(t * 0.3 + bk.phase) * bk.drift * 0.4 * st.bookDrift;
-          bk.y += Math.sin(t * 0.22 + bk.phase * 1.7) * 0.18 * st.bookDrift;
-        }
-        if (bk.x < -30) bk.x = W + 30; if (bk.x > W + 30) bk.x = -30;
-        if (bk.y < -30) bk.y = H * 0.8; if (bk.y > H * 0.85) bk.y = 0;
-        drawBookShape(bk);
-      }
-
-      function stepPage(pg, t, dt, st) {
-        if (scene === 'procrastination-loop') {
-          pg.orbitA += pg.orbitSpeed * dt;
-          pg.x = W * CX + Math.cos(pg.orbitA) * pg.orbitR;
-          pg.y = H * CY + Math.sin(pg.orbitA) * pg.orbitR * 0.8;
-        } else {
-          pg.y += pg.vy * st.fallMul;
-          pg.x += Math.sin(t * 0.4 + pg.phase) * 0.3;
-          if (pg.y > H + 10) { pg.y = -10; pg.x = Math.random() * W; }
-        }
-        var gx = Math.round(pg.x / px);
-        var gy = Math.round(pg.y / px);
-        if (!baseRGB) return;
-        if (!pg.patch) {
-          var off = Math.floor(hash1(pg.phase * 53.3) * 4);
-          pg.patch = makePatch(pg, [{ x: 268 + off, y: 33 }]);
-        }
-        fg.tint(255, Math.round(190 * pg.depth + 40));
-        fg.image(pg.patch, gx, gy, pg.w, pg.h);
-        fg.noTint();
       }
 
       function drawMotes(t, st) {

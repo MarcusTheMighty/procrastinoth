@@ -496,7 +496,12 @@
         // the player's first tap or click (browsers block autoplay with
         // sound). Every half second the mix follows the game: tension rises
         // as Focus falls, doom rises when time runs low, Focus is critical,
-        // or the player is stuck in the loop.
+        // or the player is stuck in the loop. The endings each get their
+        // own tone, read from the active story segment: bad endings
+        // (failure, the loop) turn frightening for about two seconds and
+        // then cut to silence; good endings (success, secret) fade to
+        // relief; the half-finished ending deflates in a slow, hollow
+        // fade. Restarting (or escaping the loop) brings the music back.
         (function () {
             var bed = document.getElementById('music-bed');
             var tension = document.getElementById('music-tension');
@@ -509,6 +514,18 @@
             tension.volume = 0;
             doom.volume = 0;
             var started = false;
+            // Ending state. endingMode is null in play, 'bad' during the
+            // frightening burst, 'cut' while a bad ending holds the
+            // silence, 'good' for the relief fade, 'half' for the hollow
+            // fade. stopped is true only while the bad-ending cut has the
+            // stems paused; nothing may restart them until the player
+            // leaves the ending (restart, or a successful loop escape).
+            var endingMode = null;
+            var endingSeg = null;
+            var badAt = 0;
+            var halfAt = 0;
+            var halfEntryBed = 0.5;
+            var stopped = false;
 
             function readFocus() {
                 var el = document.getElementById('focus-value');
@@ -526,29 +543,117 @@
                 var active = document.querySelector('.story-segment.active');
                 return !!(active && active.id === 'procrastination-loop');
             }
-            function mix() {
-                var focus = readFocus();
-                var mins = readMinutesLeft();
-                var tensionTarget = 0;
-                if (focus < 60) tensionTarget = Math.min(0.3, (60 - focus) / 30 * 0.3);
-                var doomTarget = 0;
-                if (mins < 60) doomTarget = Math.max(doomTarget, (60 - mins) / 60 * 0.35);
-                if (focus < 30) doomTarget = Math.max(doomTarget, (30 - focus) / 30 * 0.35);
-                if (inLoop()) doomTarget = Math.max(doomTarget, 0.4);
-                var targets = {
-                    bed: 0.5 - doomTarget * 0.3,
-                    tension: tensionTarget,
-                    doom: doomTarget
-                };
-                for (var key in targets) {
-                    volumes[key] += (targets[key] - volumes[key]) * 0.15;
-                }
+            function activeSegmentId() {
+                var active = document.querySelector('.story-segment.active');
+                return active ? active.id : null;
+            }
+            // Which tone the active segment calls for: bad, good, half,
+            // or null (in play). The half-finished ending is its own tone,
+            // not a bad one: "It compiles. Barely." is hollow, not scary.
+            function toneFor(id) {
+                if (id === 'failure' || id === 'procrastination-loop') return 'bad';
+                if (id === 'success' || id === 'secret-ending') return 'good';
+                if (id === 'half-finished') return 'half';
+                return null;
+            }
+            function applyVolumes() {
                 bed.volume = volumes.bed;
                 tension.volume = volumes.tension;
                 doom.volume = volumes.doom;
             }
+            function easeToward(targets, rate) {
+                for (var key in targets) {
+                    volumes[key] += (targets[key] - volumes[key]) * rate;
+                }
+                applyVolumes();
+            }
+            function resumeStems() {
+                if (!stopped) return;
+                stopped = false;
+                stems.forEach(function (a) {
+                    var p = a.play();
+                    if (p && p.catch) p.catch(function () { /* next tap retries */ });
+                });
+            }
+            function mix() {
+                var seg = activeSegmentId();
+                var tone = toneFor(seg);
+                if (!tone) {
+                    // Back in play (restart, or a successful loop escape):
+                    // bring the stems back if the bad-ending cut stopped
+                    // them, then run the normal in-play mix.
+                    if (endingMode) { resumeStems(); endingMode = null; endingSeg = null; }
+                    var focus = readFocus();
+                    var mins = readMinutesLeft();
+                    var tensionTarget = 0;
+                    if (focus < 60) tensionTarget = Math.min(0.3, (60 - focus) / 30 * 0.3);
+                    var doomTarget = 0;
+                    if (mins < 60) doomTarget = Math.max(doomTarget, (60 - mins) / 60 * 0.35);
+                    if (focus < 30) doomTarget = Math.max(doomTarget, (30 - focus) / 30 * 0.35);
+                    if (inLoop()) doomTarget = Math.max(doomTarget, 0.4);
+                    easeToward({
+                        bed: 0.5 - doomTarget * 0.3,
+                        tension: tensionTarget,
+                        doom: doomTarget
+                    }, 0.15);
+                    return;
+                }
+                if (tone === 'bad') {
+                    // (Re)entering a bad ending: a frightening burst, then
+                    // the cut. Re-entering from another bad segment (the
+                    // loop giving way to failure) replays the burst.
+                    if ((endingMode !== 'bad' && endingMode !== 'cut') || endingSeg !== seg) {
+                        resumeStems();
+                        endingMode = 'bad';
+                        endingSeg = seg;
+                        badAt = Date.now();
+                        volumes = { bed: 0.15, tension: 0.3, doom: 0.6 };
+                        applyVolumes();
+                        return;
+                    }
+                    if (endingMode === 'bad' && Date.now() - badAt >= 2000) {
+                        // The sudden stop: volumes to zero at once and the
+                        // stems paused. mix() will not touch them again
+                        // until the player leaves this ending.
+                        volumes = { bed: 0, tension: 0, doom: 0 };
+                        applyVolumes();
+                        stems.forEach(function (a) { a.pause(); });
+                        stopped = true;
+                        endingMode = 'cut';
+                    }
+                    return;
+                }
+                if (tone === 'good') {
+                    // Relief: the dread drains away and the bed holds.
+                    endingMode = 'good';
+                    endingSeg = seg;
+                    easeToward({ bed: 0.5, tension: 0, doom: 0 }, 0.25);
+                    return;
+                }
+                // Half-finished: hollow, not frightening and not relief.
+                // The bed drops to about 0.25 over the first second, then
+                // slowly deflates to silence over the next four. No doom,
+                // no sudden cut; the stems keep playing at zero volume.
+                if (endingMode !== 'half' || endingSeg !== seg) {
+                    endingMode = 'half';
+                    endingSeg = seg;
+                    halfAt = Date.now();
+                    halfEntryBed = volumes.bed;
+                }
+                var t = (Date.now() - halfAt) / 1000;
+                var bedTarget;
+                if (t < 1) bedTarget = halfEntryBed + (0.25 - halfEntryBed) * t;
+                else if (t < 5) bedTarget = 0.25 * (5 - t) / 4;
+                else bedTarget = 0;
+                // The bed follows the envelope exactly; tension and doom
+                // ease away at the same time.
+                volumes.bed = bedTarget;
+                volumes.tension += (0 - volumes.tension) * 0.25;
+                volumes.doom += (0 - volumes.doom) * 0.25;
+                applyVolumes();
+            }
             function startMusic() {
-                if (started) return;
+                if (started || stopped) return;
                 stems.forEach(function (a) {
                     var p = a.play();
                     if (p && p.then) {

@@ -30,6 +30,22 @@
 // creature moves; everything else is pixel-identical. Calm and eerie,
 // never frantic.
 //
+// The living creature is a flipbook: four Magnific stills of the same
+// room and creature (pixel-base-flip1..4.js), cycled slowly in a
+// ping-pong loop, one frame every two seconds, with the sine warp kept
+// on top so the tentacles keep wriggling between frame changes. The
+// painted eyes move between frames — their gaze shifts, and the third
+// frame is a half-lidded blink — so the code-drawn eyes are off in
+// flipbook mode: drawing them at fixed positions would double the
+// painted eyes and undo the blink. The warp's eye-margin exclusions
+// were measured on the title still, so a painted eye may shift a
+// couple of cells under the warp; at game size it reads as living
+// motion, not a glitch. The drifting books, pages, and dust are still
+// sampled from the title still, whose book and light regions were
+// measured; the flip frames' tentacle regions would give them eye and
+// tentacle textures. If the flip frames fail to load, the sketch falls
+// back to the single title still with its code-drawn eyes.
+//
 // It mounts in #monster-sketch on the title screen (intro1) only. If
 // p5.js fails to load, or the pixel data is missing, this file does
 // nothing and the static title image already in the HTML stays
@@ -71,7 +87,13 @@
     var px = W / GRID; // one art pixel's size in canvas px
     var base = null; // GRID x GRID buffer: the pixelated Magnific still
     var fg = null; // per-frame GRID x GRID buffer: base + living overlays
-    var baseRGB = null; // Uint8Array GRID*GRID*3: decoded base pixels, for sampling
+    var baseRGB = null; // Uint8Array GRID*GRID*3: decoded title pixels, for sampling
+    var displayRGB = null; // Uint8Array: the pixels drawWarpedBase copies (title still, or the current flip frame)
+    var flipRGBs = null; // Uint8Array[4]: the flipbook frames, when all four loaded
+    var flipIdx = 0; // current flipbook frame
+    var flipDir = 1; // ping-pong direction
+    var flipAt = 2.0; // seconds: when the next frame change happens
+    var FLIP_INTERVAL = 2.0; // seconds per flipbook frame
     var baseReady = false;
     var mainEyes = [];
     var mediumEyes = [];
@@ -195,6 +217,7 @@
       if (bin.length < GRID * GRID * 3) throw new Error('pixel base data short');
       baseRGB = new Uint8Array(GRID * GRID * 3);
       for (var bi = 0; bi < GRID * GRID * 3; bi++) baseRGB[bi] = bin.charCodeAt(bi);
+      displayRGB = baseRGB; // single still until the flipbook proves itself
       base = p.createGraphics(GRID, GRID);
       base.pixelDensity(1);
       base.loadPixels();
@@ -207,6 +230,27 @@
         base.pixels[o + 3] = 255;
       }
       base.updatePixels();
+      buildFlips();
+    }
+
+    // Decode the four flipbook frames. All four must load or the
+    // sketch stays on the single title still: a half flipbook would
+    // shimmer. The overlays keep sampling the title still (baseRGB);
+    // only the displayed pixels (displayRGB) switch frames.
+    function buildFlips() {
+      var keys = ['PROC_PIXEL_FLIP1', 'PROC_PIXEL_FLIP2', 'PROC_PIXEL_FLIP3', 'PROC_PIXEL_FLIP4'];
+      var frames = [];
+      for (var k = 0; k < keys.length; k++) {
+        var s = (typeof window !== 'undefined') ? window[keys[k]] : null;
+        if (!s || s.w !== GRID || s.h !== GRID || typeof s.data !== 'string') return;
+        var b = atob(s.data);
+        if (b.length < GRID * GRID * 3) return;
+        var arr = new Uint8Array(GRID * GRID * 3);
+        for (var j = 0; j < GRID * GRID * 3; j++) arr[j] = b.charCodeAt(j);
+        frames.push(arr);
+      }
+      flipRGBs = frames;
+      displayRGB = flipRGBs[0];
     }
 
     // Tentacle sway: a slow sine warp of the base's own pixels in the
@@ -302,11 +346,11 @@
           }
           var o = i * 4, s = src * 3;
           if (a >= 1 || !bgCol) {
-            fp[o] = baseRGB[s]; fp[o + 1] = baseRGB[s + 1]; fp[o + 2] = baseRGB[s + 2];
+            fp[o] = displayRGB[s]; fp[o + 1] = displayRGB[s + 1]; fp[o + 2] = displayRGB[s + 2];
           } else {
-            fp[o] = Math.round(a * baseRGB[s] + ia * bgCol[0]);
-            fp[o + 1] = Math.round(a * baseRGB[s + 1] + ia * bgCol[1]);
-            fp[o + 2] = Math.round(a * baseRGB[s + 2] + ia * bgCol[2]);
+            fp[o] = Math.round(a * displayRGB[s] + ia * bgCol[0]);
+            fp[o + 1] = Math.round(a * displayRGB[s + 1] + ia * bgCol[1]);
+            fp[o + 2] = Math.round(a * displayRGB[s + 2] + ia * bgCol[2]);
           }
           fp[o + 3] = 255;
         }
@@ -348,6 +392,17 @@
       if (!baseReady) return; // still building: leave the static image up
       var t = p.millis() / 1000;
       var dt = p.deltaTime / 1000;
+      // Flipbook: step to the next frame every two seconds, ping-pong
+      // so the sequence runs 1-2-3-4-3-2-1 and never jumps from 4 back
+      // to 1. The warp keeps running underneath, so the tentacles move
+      // between frame changes too.
+      if (flipRGBs && t >= flipAt) {
+        flipIdx += flipDir;
+        if (flipIdx > 3) { flipIdx = 2; flipDir = -1; }
+        else if (flipIdx < 0) { flipIdx = 1; flipDir = 1; }
+        displayRGB = flipRGBs[flipIdx];
+        flipAt = t + FLIP_INTERVAL;
+      }
       // The breath: slow and uneven, two incommensurate rhythms, like a
       // living thing inhaling and exhaling.
       var breath = 0.5 + 0.5 * (0.62 * Math.sin(t * 0.45) + 0.38 * Math.sin(t * 0.21 + 1.3));
@@ -396,9 +451,12 @@
     // still, plus the living overlays, all at integer grid resolution.
     function composeFrame(t, dt, breath, st) {
       fg.clear();
-      drawWarpedBase(t, 1, null, 1); // the pixelated still, tentacles swaying
+      drawWarpedBase(t, 1, null, 1); // the current flipbook frame, tentacles swaying
       drawBackBooks(t);
-      drawEyes(t, dt, st);
+      // In flipbook mode the painted eyes move between frames, so the
+      // code-drawn eyes stay off: fixed-position eyes would double the
+      // painted ones and undo the third frame's blink.
+      if (!flipRGBs) drawEyes(t, dt, st);
       drawFrontBooks(t);
       drawMotes(t);
     }

@@ -1,18 +1,24 @@
 // Ending scenes for Procrastinoth — p5.js 1.9.0, instance mode.
 //
-// Each ending is the same pixelated Magnific still as the title (its
-// pixels live as base64 RGB grid data in pixel-base.js), transformed
-// by its ending. Nothing is drawn from the static image at runtime;
-// the webp stays only as the title fallback <img> in the HTML.
+// Each ending shows its own pixelated Magnific image (its pixels live
+// as base64 RGB grid data in pixel-base-*.js): failure uses the edited
+// failure image, success its dissolving-creature image, secret its
+// bright empty room, and the loop and half-finished endings reuse the
+// title still from pixel-base.js. Nothing is drawn from the static
+// image at runtime; the webp stays only as the title fallback <img>
+// in the HTML. The ending images are shown at full strength — no
+// fading the art to a wash — and the code-drawn eyes and tentacle
+// warp run only on the title still (loop, half-finished), where their
+// positions were measured; on the ending images the painted art
+// carries the scene and the code adds only light, dark, and motes.
 //
-// - failure: the room darkens and the creature closes in. The frame
-//   zooms toward the viewer, pupils dilate, the eyes lock on, the
-//   window light dies.
-// - success: the creature weakens and dissolves. Its eyes close one
-//   by one, the pixel base fades into warm light, and it breaks apart
+// - failure: the man, his shadow, and the circled deadline. The room
+//   darkens, the frame zooms slowly in, the window light dies.
+// - success: the creature weakens and dissolves into smoke and
+//   drifting pages. Warm light returns and the creature breaks apart
 //   into rising pixel motes.
-// - secret ending: still and gone. The base fades to a faint ghost
-//   over a bright clear background, the last motes rising.
+// - secret ending: still and gone. The bright empty room, a faint
+//   ghost of smoke, the last motes rising.
 // - procrastination loop: restless circling. The whole scene slowly
 //   turns while pixel books and a ring of eyes orbit the room.
 //
@@ -203,8 +209,19 @@
       // Decode the embedded pixel grid into the static base buffer.
       // The decoded RGB grid is also kept in baseRGB so the overlays
       // can sample the painted image directly.
+      // Each scene draws its own image: the failure, success, and
+      // secret endings use their Magnific images; the loop and
+      // half-finished endings reuse the title still. A missing scene
+      // base falls back to the title still rather than a blank canvas.
       function buildBase() {
-        var src = (typeof window !== 'undefined') ? window.PROC_PIXEL_BASE : null;
+        var key = 'PROC_PIXEL_BASE';
+        if (scene === 'failure') key = 'PROC_PIXEL_FAILURE';
+        else if (scene === 'success') key = 'PROC_PIXEL_SUCCESS';
+        else if (scene === 'secret-ending') key = 'PROC_PIXEL_SECRET';
+        var src = (typeof window !== 'undefined') ? window[key] : null;
+        if ((!src || src.w !== GRID || src.h !== GRID || typeof src.data !== 'string') && key !== 'PROC_PIXEL_BASE') {
+          src = (typeof window !== 'undefined') ? window.PROC_PIXEL_BASE : null;
+        }
         if (!src || src.w !== GRID || src.h !== GRID || typeof src.data !== 'string') {
           throw new Error('pixel base data missing');
         }
@@ -341,37 +358,38 @@
           saccadeMul: 1, glanceMul: 1, closedCount: 0, orbit: false,
           creature: true, fallMul: 1, moteMul: 1, bookDrift: 1,
           bloom: 0, dissolveP: 0, rotateAmp: 0,
-          windowDark: 0, fade: 1
+          windowDark: 0, fade: 1, warp: 1
         };
         if (scene === 'failure') {
           var pf = Math.min(sceneT / 14, 1);
+          st.creature = false; // the image has no creature: the man and his shadow are the art
+          st.warp = 0; // nothing to wriggle: the man's head would wobble
           st.dark = 0.42 * pf;
           st.windowDark = pf;
           st.light = 1 - 0.6 * pf;
           st.zoom = 1 + 0.16 * pf;
-          st.pupilScale = 1 + 0.45 * pf;
           st.breathRate = 0.45 + 0.35 * pf;
-          st.saccadeMul = 1 - 0.8 * pf; // the eyes lock on
-          st.glanceMul = 1 - pf; // no more glancing aside
           st.fallMul = 1 + 2 * pf;
           st.tempoMul = 1 + 0.6 * pf;
         } else if (scene === 'success') {
           var ps = Math.min(sceneT / 12, 1);
+          st.creature = false; // the painted creature dissolves on its own; code eyes would double it
+          st.warp = 0; // the man's head sits inside the warp region and would wobble
           st.warm = ps;
           st.dissolveP = ps;
-          st.fade = 1 - 0.85 * ps; // the still fades into warm light
+          st.fade = 1; // the image stays at full strength; it fades only into its own warm light
           st.breathAmp = 1 - 0.8 * ps;
           st.tempoMul = 1 - 0.7 * ps;
-          st.closedCount = Math.floor(ps * (mainEyes.length + mediumEyes.length));
           st.moteMul = 1 + ps;
         } else if (scene === 'secret-ending') {
           st.creature = false;
-          st.light = 1.7;
+          st.warp = 0; // an empty room has nothing to wriggle
+          st.light = 1.0;
           st.warm = 0.5;
           st.moteMul = 2.2;
           st.bookDrift = 0.15;
-          st.bloom = 1;
-          st.fade = 0.18; // the still is a faint ghost in the bright room
+          st.bloom = 0; // the image is already bright; no wash over it
+          st.fade = 1; // the room shows at full strength, not as a faint ghost
         } else if (scene === 'procrastination-loop') {
           st.orbit = true;
           st.saccadeMul = 0.6;
@@ -512,17 +530,18 @@
           fg.fill(Math.round(9 + 159 * ps), Math.round(13 + 119 * ps), Math.round(17 + 65 * ps));
           fg.rect(0, 0, GRID, GRID);
         }
-        // The warped base, blended with the scene's ground colour
-        // where the still fades (success, secret). The background
-        // rects above are overwritten by the blend, kept as a safety
-        // net. The sway fades as the creature dissolves.
+        // The warped base, at full strength: the ending images show
+        // as themselves, not faded into the ground colour. The
+        // background rects above are a safety net underneath the
+        // copy. The sway fades as the creature dissolves, and is off
+        // entirely on the failure, success, and secret scenes.
         var bgCol = null;
         if (scene === 'secret-ending') bgCol = [238, 240, 232];
         else if (st.dissolveP > 0) {
           var ps2 = st.dissolveP;
           bgCol = [Math.round(9 + 159 * ps2), Math.round(13 + 119 * ps2), Math.round(17 + 65 * ps2)];
         }
-        var warpMul = st.dissolveP > 0 ? 1 - 0.8 * st.dissolveP : 1;
+        var warpMul = st.warp === 0 ? 0 : (st.dissolveP > 0 ? 1 - 0.8 * st.dissolveP : 1);
         drawWarpedBase(t, st.fade, bgCol, warpMul);
         drawBackBooks(t, dt, st);
         if (st.creature) {

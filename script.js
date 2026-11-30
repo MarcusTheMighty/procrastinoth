@@ -5,14 +5,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const focusValue = document.getElementById('focus-value');
   const timeValue = document.getElementById('time-value');
   const breakValue = document.getElementById('break-value');
+  const progressValue = document.getElementById('progress-value');
+  const storyStrip = document.getElementById('story-strip');
 
   const START_FOCUS = 70;
   const START_TIME = 480; // minutes (8 hours until the deadline)
-  const SECRET_FOCUS = 80; // finish with Focus at or above this to reach the secret ending
+  const SECRET_FOCUS = 80; // finish with Focus at or above this, on a clean
+  // run (never fell into the loop), to reach the secret ending
+  const LINES_NEEDED = 100; // lines of code written before a finish counts
+  // as a real finish; finishing earlier submits a half-finished project
 
   let focus = START_FOCUS;
   let timeLeft = START_TIME;
   let breakCount = 0;
+  let linesWritten = 0;
+  let loopEntries = 0;
 
   // Per-choice deltas, keyed by the button's data-function value.
   // focus: Focus change from the choice. time: in-game minutes the choice costs.
@@ -26,22 +33,31 @@ document.addEventListener('DOMContentLoaded', () => {
     segment1: { focus: 8, time: 30 }, // Start coding immediately.
     segment4: { focus: 10, time: 30 }, // Stay focused and continue coding.
     segment19: { focus: 10, time: 30 }, // Push through and keep coding.
-    segment7: { focus: 5, time: 30 }, // Return to coding.
-    segment10: { focus: 5, time: 30 }, // Return to coding.
-    segment15: { focus: 5, time: 30 }, // Close social media and return to coding.
-    segment17: { focus: 5, time: 30 }, // Close the articles and return to coding.
-    segment22: { focus: 5, time: 30 }, // Close YouTube and return to coding.
-    segment24: { focus: 5, time: 30 }, // Return to coding.
-    segment27: { focus: 5, time: 30 }, // Return to your usual coding method.
-    segment29: { focus: 5, time: 30 }, // Return to coding.
-    segment31: { focus: 5, time: 30 }, // Get up and start coding immediately.
-    // Research and organizing are neutral: they cost time but little Focus.
-    segment3: { focus: -5, time: 30 }, // Research productivity techniques.
-    segment6: { focus: -5, time: 30 }, // Read a productivity article.
-    segment11: { focus: -5, time: 60 }, // Continue researching.
-    segment18: { focus: 0, time: 30 }, // Organize your workspace.
-    segment26: { focus: 0, time: 30 }, // Keep trying to implement new techniques.
-    segment30: { focus: 0, time: 30 }, // Organize your notes.
+    segment15: { focus: 5, time: 30 }, // Close the tab and get back to it.
+    segment17: { focus: 5, time: 30 }, // Close the articles. Back to work.
+    segment22: { focus: 5, time: 30 }, // Close YouTube and get on with it.
+    segment24: { focus: 5, time: 30 }, // Leave the chat and write code.
+    segment27: { focus: 5, time: 30 }, // Go back to what you know works.
+    segment29: { focus: 5, time: 30 }, // Stop researching and type.
+    segment31: { focus: 5, time: 30 }, // Get up and write the next line.
+    // Jumping straight back in right after a break: still scattered, so
+    // it costs a little Focus instead of restoring it.
+    segment7: { focus: -3, time: 30 }, // Sit back down and try to focus.
+    segment10: { focus: 5, time: 30 }, // Enough reading. Open the editor.
+    // Productive-looking traps: priced like distractions. Organizing,
+    // researching, and tutorial-watching feel like work, but they eat
+    // the same Focus and time as the obvious distractions do.
+    segment3: { focus: -10, time: 60 }, // Research productivity techniques.
+    segment6: { focus: -10, time: 30 }, // Read a productivity article.
+    segment11: { focus: -10, time: 60 }, // Continue researching.
+    segment18: { focus: -10, time: 30 }, // Organize your workspace.
+    segment26: { focus: -10, time: 30 }, // Keep trying to implement new techniques.
+    segment30: { focus: -10, time: 30 }, // Organize your notes.
+    segment33: { focus: -12, time: 60 }, // Watch a tutorial on the framework first.
+    segment34: { focus: -10, time: 30 }, // Reorganize your desk so you can focus.
+    segment35: { focus: -10, time: 60 }, // Read one more article about the best setup.
+    segment36: { focus: -5, time: 30 }, // Check the project requirements doc again.
+    segment37: { focus: -10, time: 30 }, // Tidy your files before you start.
     // Distractions drain Focus and eat the most time.
     segment5: { focus: -15, time: 60 }, // Check social media quickly.
     segment8: { focus: -15, time: 120 }, // Watch a YouTube video.
@@ -50,19 +66,38 @@ document.addEventListener('DOMContentLoaded', () => {
     segment16: { focus: -12, time: 60 }, // Watch a video on time management.
     segment23: { focus: -15, time: 60 }, // Read comments on the video.
     // Breaks: good ones restore a little Focus, aimless ones cost Focus.
+    // A real break (stretch) is the right call after a scattered return.
     segment2: { focus: -10, time: 30 }, // Take a quick break first.
     segment13: { focus: -10, time: 30 }, // Take another break.
     segment20: { focus: -10, time: 30 }, // Take another short break.
     segment28: { focus: -10, time: 30 }, // Take a short break.
     segment9: { focus: 5, time: 30 }, // Make a cup of coffee.
-    segment21: { focus: 5, time: 30 }, // Stretch and do some exercises.
+    segment21: { focus: 8, time: 30 }, // Stretch and do some exercises.
     segment25: { focus: 5, time: 30 }, // Make another cup of coffee.
     segment32: { focus: 5, time: 30 }, // Have a cup of coffee first.
-    // Endings and loop navigation: no delta of their own.
+    // Endings and loop navigation: no delta of their own, except the loop
+    // escape, which costs 30 minutes per attempt.
     finishCoding: { focus: 0, time: 0 },
     procrastinationLoop: { focus: 0, time: 0 },
-    escapeLoop: { focus: 0, time: 0 },
+    escapeLoop: { focus: 0, time: 30 },
     restartStory: { focus: 0, time: 0 }
+  };
+
+  // Lines of code written by each coding choice. The finish only counts
+  // as a real finish once LINES_NEEDED lines are written.
+  const CODING_LINES = {
+    segment1: 25,
+    segment4: 30,
+    segment7: 20,
+    segment10: 20,
+    segment15: 20,
+    segment17: 20,
+    segment19: 30,
+    segment22: 20,
+    segment24: 20,
+    segment27: 20,
+    segment29: 20,
+    segment31: 25
   };
 
   // Choices that count as taking a break, for the HUD counter.
@@ -86,19 +121,46 @@ document.addEventListener('DOMContentLoaded', () => {
     focusValue.textContent = shownFocus;
     timeValue.textContent = formatTime(Math.max(timeLeft, 0));
     breakValue.textContent = breakCount;
+    if (progressValue) progressValue.textContent = linesWritten;
+    updateFinishButtons();
   }
+
+  // The Finish button says what it really is: submitting early means
+  // submitting unfinished work, and the label says so.
+  function updateFinishButtons() {
+    buttons.forEach(function (b) {
+      if (b.getAttribute('data-function') === 'finishCoding') {
+        b.textContent = linesWritten >= LINES_NEEDED
+          ? 'Finish your project.'
+          : 'Submit what you have.';
+      }
+    });
+  }
+
+  // The live strip under the HUD shows on the story, not on the title
+  // screen (which has the full monster sketch) or the endings (which
+  // have their own scenes).
+  const STRIP_HIDDEN = new Set([
+    'intro1', 'failure', 'success', 'secret-ending',
+    'half-finished', 'procrastination-loop'
+  ]);
 
   function showSegment(id) {
     segments.forEach(segment => {
       segment.classList.remove('active');
     });
     document.getElementById(id).classList.add('active');
+    if (storyStrip) {
+      storyStrip.style.display = STRIP_HIDDEN.has(id) ? 'none' : 'block';
+    }
   }
 
   function resetGame() {
     focus = START_FOCUS;
     timeLeft = START_TIME;
     breakCount = 0;
+    linesWritten = 0;
+    loopEntries = 0;
     updateHUD();
   }
 
@@ -118,17 +180,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Loop escape: chance scales with Focus instead of a flat dice roll.
-    // chance = 0.3 + Focus / 200, capped at 0.8. A failed escape costs 10 Focus.
+    // chance = 0.3 + Focus / 200, capped at 0.8. Every attempt costs
+    // 30 minutes and a failed escape costs 10 Focus, so the loop eats
+    // the deadline as well as Focus.
     if (functionName === 'escapeLoop') {
+      timeLeft = Math.max(timeLeft - CHOICE_DELTAS.escapeLoop.time, 0);
       const chance = Math.min(0.3 + focus / 200, 0.8);
       if (Math.random() < chance) {
         breakCount = Math.max(breakCount - 1, 0); // reward: reduce break count
         updateHUD();
+        if (timeLeft <= 0) {
+          showSegment('failure');
+          return;
+        }
         showSegment('start');
       } else {
         focus = Math.max(focus - 10, 0);
         updateHUD();
-        if (focus <= 0) {
+        if (focus <= 0 || timeLeft <= 0) {
           showSegment('failure');
           return;
         }
@@ -141,6 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const delta = CHOICE_DELTAS[functionName] || { focus: 0, time: 0 };
     focus = Math.min(Math.max(focus + delta.focus, 0), 100);
     timeLeft = Math.max(timeLeft - delta.time, 0);
+    if (CODING_LINES[functionName]) linesWritten += CODING_LINES[functionName];
     if (BREAK_CHOICES.has(functionName)) breakCount++;
     updateHUD();
 
@@ -259,15 +329,36 @@ document.addEventListener('DOMContentLoaded', () => {
       case 'segment32':
         showSegment('segment32');
         break;
+      case 'segment33':
+        showSegment('segment33');
+        break;
+      case 'segment34':
+        showSegment('segment34');
+        break;
+      case 'segment35':
+        showSegment('segment35');
+        break;
+      case 'segment36':
+        showSegment('segment36');
+        break;
+      case 'segment37':
+        showSegment('segment37');
+        break;
       case 'finishCoding':
-        // Finish with Focus at or above 80 to banish Procrastinoth completely.
-        if (focus >= SECRET_FOCUS) {
+        // Finishing early submits a half-finished project. A full finish
+        // with high Focus on a run that never fell into the loop reaches
+        // the secret ending; any other full finish is the success ending.
+        // No threshold is shown to the player anywhere.
+        if (linesWritten < LINES_NEEDED) {
+          showSegment('half-finished');
+        } else if (focus >= SECRET_FOCUS && loopEntries === 0) {
           showSegment('secret-ending');
         } else {
           showSegment('success');
         }
         break;
       case 'procrastinationLoop':
+        loopEntries++;
         showSegment('procrastination-loop');
         break;
       default:
@@ -277,4 +368,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   updateHUD();
+  // Title screen on load: also sets the strip hidden for intro1.
+  showSegment('intro1');
 });

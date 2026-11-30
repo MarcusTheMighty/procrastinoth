@@ -3,15 +3,17 @@ body {
   background-color: #121212;
   color: #e0e0e0;
   margin: 0;
-  padding: 0;
+  padding: 16px 12px;
+  box-sizing: border-box;
   display: flex;
   justify-content: center;
-  align-items: center;
-  height: 100vh;
+  align-items: flex-start;
+  min-height: 100vh;
 }
 
 #story-container {
   max-width: 600px;
+  width: 100%;
   text-align: center;
 }
 
@@ -101,6 +103,23 @@ button:hover {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* Live strip of the creature under the HUD, on story segments.
+   Same pixel base as the title sketch, cropped to the eyes band. */
+#story-strip {
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  line-height: 0;
+  margin-bottom: 15px;
+  background-color: #0a0e11;
+}
+
+#story-strip canvas {
+  display: block;
+  width: 100% !important;
+  height: auto !important;
 }
 
 /* Ending scenes: live p5.js room compositions replacing the missing

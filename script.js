@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const storyStrip = document.getElementById('story-strip');
 
   const START_FOCUS = 70;
-  const START_TIME = 480; // minutes (8 hours until the deadline)
+  const START_TIME = 360; // minutes (6 hours until the deadline)
   const SECRET_FOCUS = 80; // finish with Focus at or above this, on a clean
   // run (never fell into the loop), to reach the secret ending
   const LINES_NEEDED = 100; // lines of code written before a finish counts
@@ -20,6 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let breakCount = 0;
   let linesWritten = 0;
   let loopEntries = 0;
+  let seg13Uses = 0; // how often the player has taken the segment13 break:
+  // its Focus cost escalates with each use (see changeSegment)
 
   // Per-choice deltas, keyed by the button's data-function value.
   // focus: Focus change from the choice. time: in-game minutes the choice costs.
@@ -56,7 +58,7 @@ document.addEventListener('DOMContentLoaded', () => {
     segment33: { focus: -12, time: 60 }, // Watch a tutorial on the framework first.
     segment34: { focus: -10, time: 30 }, // Reorganize your desk so you can focus.
     segment35: { focus: -10, time: 60 }, // Read one more article about the best setup.
-    segment36: { focus: -5, time: 30 }, // Check the project requirements doc again.
+    segment36: { focus: -10, time: 30 }, // Check the project requirements doc again.
     segment37: { focus: -10, time: 30 }, // Tidy your files before you start.
     // Distractions drain Focus and eat the most time.
     segment5: { focus: -15, time: 60 }, // Check social media quickly.
@@ -76,10 +78,11 @@ document.addEventListener('DOMContentLoaded', () => {
     segment25: { focus: 5, time: 30 }, // Make another cup of coffee.
     segment32: { focus: 5, time: 30 }, // Have a cup of coffee first.
     // Endings and loop navigation: no delta of their own, except the loop
-    // escape, which costs 30 minutes per attempt.
+    // escape, which costs 60 minutes per attempt, and entering the loop,
+    // which costs 5 Focus: the loop is a punishment, not a free reset.
     finishCoding: { focus: 0, time: 0 },
-    procrastinationLoop: { focus: 0, time: 0 },
-    escapeLoop: { focus: 0, time: 30 },
+    procrastinationLoop: { focus: -5, time: 0 },
+    escapeLoop: { focus: 0, time: 60 },
     restartStory: { focus: 0, time: 0 }
   };
 
@@ -122,6 +125,10 @@ document.addEventListener('DOMContentLoaded', () => {
     timeValue.textContent = formatTime(Math.max(timeLeft, 0));
     breakValue.textContent = breakCount;
     if (progressValue) progressValue.textContent = linesWritten;
+    // Live game state for the creature visuals: the title sketch's glow
+    // breathes with Focus, and the story strip flares when a choice
+    // costs Focus (see PROC_FLARE_AT in changeSegment).
+    window.PROC_FOCUS = focus;
     updateFinishButtons();
   }
 
@@ -161,6 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
     breakCount = 0;
     linesWritten = 0;
     loopEntries = 0;
+    seg13Uses = 0;
     updateHUD();
   }
 
@@ -183,7 +191,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Loop escape: chance scales with Focus instead of a flat dice roll.
     // chance = 0.3 + Focus / 200, capped at 0.8. Every attempt costs
-    // 30 minutes and a failed escape costs 10 Focus, so the loop eats
+    // 60 minutes and a failed escape costs 10 Focus, so the loop eats
     // the deadline as well as Focus.
     if (functionName === 'escapeLoop') {
       timeLeft = Math.max(timeLeft - CHOICE_DELTAS.escapeLoop.time, 0);
@@ -198,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showSegment('start');
       } else {
         focus = Math.max(focus - 10, 0);
+        window.PROC_FLARE_AT = Date.now(); // the loop holds: the creature feeds
         updateHUD();
         if (focus <= 0 || timeLeft <= 0) {
           showSegment('failure');
@@ -208,12 +217,22 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Apply this choice's Focus and time deltas.
-    const delta = CHOICE_DELTAS[functionName] || { focus: 0, time: 0 };
+    // Apply this choice's Focus and time deltas. The segment13 break
+    // escalates: -10 the first time, then -15, -20, -25, so the
+    // break-then-code grind can no longer run forever at zero cost.
+    // (The code's +10 refund stays; the break itself gets dearer.)
+    let delta = CHOICE_DELTAS[functionName] || { focus: 0, time: 0 };
+    if (functionName === 'segment13') {
+      delta = { focus: -(10 + 5 * seg13Uses), time: 30 };
+      seg13Uses++;
+    }
     focus = Math.min(Math.max(focus + delta.focus, 0), 100);
     timeLeft = Math.max(timeLeft - delta.time, 0);
     if (CODING_LINES[functionName]) linesWritten += CODING_LINES[functionName];
     if (BREAK_CHOICES.has(functionName)) breakCount++;
+    // A choice that costs Focus is the creature feeding: stamp the
+    // time so the story strip can flare its eyes briefly.
+    if (delta.focus < 0) window.PROC_FLARE_AT = Date.now();
     updateHUD();
 
     // Out of Focus or out of time: the project is incomplete.

@@ -29,7 +29,7 @@
                 <span id="focus-value">70</span>
             </div>
             <div class="hud-row hud-meta">
-                <span>Time left: <span id="time-value">8h 00m</span></span>
+                <span>Time left: <span id="time-value">6h 00m</span></span>
                 <span>Lines: <span id="progress-value">0</span></span>
                 <span>Breaks: <span id="break-value">0</span></span>
             </div>
@@ -482,6 +482,7 @@
     <script defer src="pixel-base-failure.js"></script>
     <script defer src="pixel-base-success.js"></script>
     <script defer src="pixel-base-secret.js"></script>
+    <script defer src="pixel-base-half.js"></script>
     <script defer src="pixel-base-flip1.js"></script>
     <script defer src="pixel-base-flip2.js"></script>
     <script defer src="pixel-base-flip3.js"></script>
@@ -516,9 +517,9 @@
             }
             function readMinutesLeft() {
                 var el = document.getElementById('time-value');
-                if (!el) return 480;
+                if (!el) return 360;
                 var m = el.textContent.match(/(\d+)h\s*(\d+)m/);
-                if (!m) return 480;
+                if (!m) return 360;
                 return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
             }
             function inLoop() {

@@ -3,12 +3,12 @@
 // Each ending shows its own pixelated Magnific image (its pixels live
 // as base64 RGB grid data in pixel-base-*.js): failure uses the edited
 // failure image, success its dissolving-creature image, secret its
-// bright empty room, and the loop and half-finished endings reuse the
-// title still from pixel-base.js. Nothing is drawn from the static
+// bright empty room, half-finished its own half-done image, and the
+// loop reuses the title still from pixel-base.js. Nothing is drawn from the static
 // image at runtime; the webp stays only as the title fallback <img>
 // in the HTML. The ending images are shown at full strength — no
 // fading the art to a wash — and the code-drawn eyes and tentacle
-// warp run only on the title still (loop, half-finished), where their
+// warp run only on the title still (loop), where their
 // positions were measured; on the ending images the painted art
 // carries the scene and the code adds only light, dark, and motes.
 //
@@ -19,6 +19,9 @@
 //   into rising pixel motes.
 // - secret ending: still and gone. The bright empty room, a faint
 //   ghost of smoke, the last motes rising.
+// - half-finished: it compiles, barely. The man, his code on screen,
+//   the creature receding into smoke at the edges of the room. The
+//   light is halfway back toward morning.
 // - procrastination loop: restless circling. The whole scene slowly
 //   turns while pixel books and a ring of eyes orbit the room.
 //
@@ -97,6 +100,7 @@
       var fg = null; // per-frame GRID x GRID buffer
       var baseRGB = null; // Uint8Array GRID*GRID*3: decoded base pixels, for sampling
       var baseReady = false;
+      var artFallback = null; // key of the missing scene base, when the title still was substituted
       var px = W / GRID;
       var mainEyes = [];
       var mediumEyes = [];
@@ -209,17 +213,24 @@
       // Decode the embedded pixel grid into the static base buffer.
       // The decoded RGB grid is also kept in baseRGB so the overlays
       // can sample the painted image directly.
-      // Each scene draws its own image: the failure, success, and
-      // secret endings use their Magnific images; the loop and
-      // half-finished endings reuse the title still. A missing scene
-      // base falls back to the title still rather than a blank canvas.
+      // Each scene draws its own image: failure, success, secret, and
+      // half-finished use their Magnific images; only the loop reuses
+      // the title still. A missing scene base falls back to the title
+      // still rather than a blank canvas — but never silently: the
+      // failure is logged and flagged on the scene (artFallback), so
+      // a wrong picture can never pass unnoticed again.
       function buildBase() {
         var key = 'PROC_PIXEL_BASE';
         if (scene === 'failure') key = 'PROC_PIXEL_FAILURE';
         else if (scene === 'success') key = 'PROC_PIXEL_SUCCESS';
         else if (scene === 'secret-ending') key = 'PROC_PIXEL_SECRET';
+        else if (scene === 'half-finished') key = 'PROC_PIXEL_HALF';
         var src = (typeof window !== 'undefined') ? window[key] : null;
         if ((!src || src.w !== GRID || src.h !== GRID || typeof src.data !== 'string') && key !== 'PROC_PIXEL_BASE') {
+          if (typeof console !== 'undefined' && console.error) {
+            console.error('Procrastinoth: ending art missing for scene "' + scene + '" (' + key + '); falling back to the title still.');
+          }
+          artFallback = key;
           src = (typeof window !== 'undefined') ? window.PROC_PIXEL_BASE : null;
         }
         if (!src || src.w !== GRID || src.h !== GRID || typeof src.data !== 'string') {
@@ -364,13 +375,24 @@
           var pf = Math.min(sceneT / 14, 1);
           st.creature = false; // the image has no creature: the man and his shadow are the art
           st.warp = 0; // nothing to wriggle: the man's head would wobble
-          st.dark = 0.42 * pf;
-          st.windowDark = pf;
-          st.light = 1 - 0.6 * pf;
+          // Softened Nov 29: the old falloff (dark 0.42, light -0.6,
+          // full window veil) swallowed the shadow's head and turned
+          // the graduation cap into an unreadable black wedge by 16s.
+          // The room still darkens and the window light still dies,
+          // just not far enough to lose the cap.
+          st.dark = 0.22 * pf;
+          st.windowDark = 0.5 * pf;
+          st.light = 1 - 0.3 * pf;
           st.zoom = 1 + 0.16 * pf;
           st.breathRate = 0.45 + 0.35 * pf;
           st.fallMul = 1 + 2 * pf;
           st.tempoMul = 1 + 0.6 * pf;
+        } else if (scene === 'half-finished') {
+          st.creature = false; // the painted smoke carries the scene; title-measured eyes would land on the man's face
+          st.warp = 0; // the man's head sits inside the warp region and would wobble
+          st.warm = 0.25; // halfway toward the success ending's warm light
+          st.moteMul = 1.5;
+          st.bookDrift = 0.5;
         } else if (scene === 'success') {
           var ps = Math.min(sceneT / 12, 1);
           st.creature = false; // the painted creature dissolves on its own; code eyes would double it
@@ -424,6 +446,9 @@
         } catch (err) {
           baseReady = false; // draw() stays quiet; the segment text shows
         }
+        // Flag the fallback in the DOM too, so a test (or a glance at
+        // the markup) can see the wrong picture was substituted.
+        if (artFallback && container) container.setAttribute('data-art-fallback', artFallback);
         // Start/stop the loop as the segment activates and deactivates.
         // draw() only fires while looping, so it cannot wake itself up
         // when the segment becomes active later.
@@ -513,6 +538,18 @@
         if (st.windowDark > 0) {
           p.fill(4, 8, 10, Math.round(150 * st.windowDark));
           p.rect(0, 0, W * 0.27, H * 0.48);
+        }
+        // Art fallback marker: if this scene's own art failed to load
+        // and the title still was substituted, say so on the canvas
+        // instead of silently showing the wrong picture.
+        if (artFallback) {
+          p.fill(178, 34, 34);
+          p.rect(0, H - 22, W, 22);
+          p.fill(255, 255, 255);
+          p.textSize(13);
+          p.textAlign(p.LEFT, p.CENTER);
+          p.text('ART FAILED TO LOAD: ' + artFallback, 8, H - 11);
+          p.textAlign(p.LEFT, p.BASELINE);
         }
       };
 

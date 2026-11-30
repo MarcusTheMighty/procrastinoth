@@ -71,7 +71,37 @@
       var breath = 0.5 + 0.5 * Math.sin(t * 0.45);
       p.fill(0, 0, 0, 6 + 10 * breath);
       p.rect(0, 0, W, H);
+      drawFlare(sy);
     };
+
+    // Beam flare: when the player just picked a choice that costs
+    // Focus, the creature's eyes flash and twin cold beams lance down
+    // from them for a little over a second, then fade. script.js
+    // stamps window.PROC_FLARE_AT on any Focus-costing choice (and
+    // on a failed loop escape). A flare, not a constant beam: the
+    // creature's attention landing on the player, then letting go.
+    // Eye positions: the two large painted eyes sit at grid row ~111
+    // (y 0.385 of the still), x 0.435 and 0.505 of the width.
+    function drawFlare(sy) {
+      var flareAt = (typeof window !== 'undefined') ? window.PROC_FLARE_AT : 0;
+      if (!flareAt) return;
+      var age = (Date.now() - flareAt) / 1000;
+      if (age < 0 || age >= 1.2) return;
+      var fp = 1 - age / 1.2; // 1 at the pick, 0 at the end
+      var fa = fp * fp;
+      var ey = (111 - sy) / SH * H;
+      if (ey < -10 || ey > H + 10) return; // eyes drifted out of the band
+      var eyesX = [0.435 * W, 0.505 * W];
+      for (var i = 0; i < eyesX.length; i++) {
+        var ex = eyesX[i];
+        // Beam: a wedge fanning down from the eye, cold teal-white.
+        p.fill(150, 205, 215, Math.round(64 * fa));
+        p.triangle(ex, ey, ex - 26, H, ex + 26, H);
+        // Hot core at the eye itself.
+        p.fill(190, 225, 230, Math.round(90 * fa));
+        p.ellipse(ex, ey, 30, 20);
+      }
+    }
   };
 
   new p5(sketch, container);

@@ -11,24 +11,30 @@
 // The living overlays are rebuilt from the pixel base's own pixels,
 // so the whole scene reads as one style: each eye is the painted
 // eye's own cream and dark pupil rearranged in place (the pupil
-// shifts, the lid is flesh sampled from the mass above), each book
-// is a patch sampled from a real book in the still, each page a
-// patch of the still's own paper, each dust mote a fleck of the
-// room's own light. No flat disc is drawn anywhere, so nothing reads
-// as a sticker on the painting. The two large eyes and six prominent
-// small ones track the cursor in whole-pixel saccades, hold long
-// unblinking stares, blink slow and deliberate, glance aside every
-// 6-13 seconds, and dilate while the cursor lingers. The eyes are
-// menacing, not googly: hooded heavy lids, slight asymmetry, a hard
-// predatory stare, and the smaller eyes pulse faintly cold so the
-// mass feels like it is watching from everywhere. Pixel books and
-// pages drift and tumble, dust motes wander, the window light
-// breathes, the lamp flickers almost imperceptibly, and the whole
-// scene breathes slow and uneven. The tentacles sway too: a slow sine
-// warp of the base's own pixels in the creature's region, so the mass
-// wriggles while the room, desk, window and eyes stay still. Only the
-// creature moves; everything else is pixel-identical. Calm and eerie,
-// never frantic.
+// shifts, the lid is flesh sampled from the mass above), each dust
+// mote a fleck of the room's own light. No flat disc is drawn
+// anywhere, so nothing reads as a sticker on the painting. The two
+// large eyes and six prominent small ones track the cursor in
+// whole-pixel saccades, hold long unblinking stares, blink slow and
+// deliberate, glance aside every 6-13 seconds, and dilate while the
+// cursor lingers. The eyes are menacing, not googly: hooded heavy
+// lids, slight asymmetry, a hard predatory stare, and the smaller
+// eyes pulse faintly cold so the mass feels like it is watching from
+// everywhere. Dust motes wander, the window light breathes, the lamp
+// flickers almost imperceptibly, and the whole scene breathes slow
+// and uneven. The tentacles sway too: a slow sine warp of the base's
+// own pixels in the creature's region, so the mass wriggles while
+// the room, desk, window and eyes stay still. Only the creature
+// moves; everything else is pixel-identical. Calm and eerie, never
+// frantic.
+//
+// The creature also glows: a slow-breathing cold teal light over the
+// mass, drawn on the canvas so it is identical on every flipbook
+// frame. It grows as Focus falls and fades as Focus rises — the
+// creature feeding on procrastination. Cold teal, never warm: warm
+// is the laptop light (work), cold is the creature. The glow is
+// subtle by design; the creature's presence should be felt, not
+// announced.
 //
 // The living creature is a flipbook: four Magnific stills of the same
 // room and creature (pixel-base-flip1..4.js), cycled slowly in a
@@ -40,11 +46,16 @@
 // painted eyes and undo the blink. The warp's eye-margin exclusions
 // were measured on the title still, so a painted eye may shift a
 // couple of cells under the warp; at game size it reads as living
-// motion, not a glitch. The drifting books, pages, and dust are still
-// sampled from the title still, whose book and light regions were
-// measured; the flip frames' tentacle regions would give them eye and
-// tentacle textures. If the flip frames fail to load, the sketch falls
-// back to the single title still with its code-drawn eyes.
+// motion, not a glitch. The dust motes are still sampled from the
+// title still, whose light regions were measured; the flip frames'
+// tentacle regions would give them eye and tentacle textures. If the
+// flip frames fail to load, the sketch falls back to the single
+// title still with its code-drawn eyes.
+//
+// The drifting book and page patches are gone: sampled from flat
+// areas of the still (cream paper, dark book covers) they read as
+// flat pale and dark rectangles over the picture — a watermark, not
+// books. The glow above carries the scene's life instead.
 //
 // It mounts in #monster-sketch on the title screen (intro1) only. If
 // p5.js fails to load, or the pixel data is missing, this file does
@@ -97,8 +108,6 @@
     var baseReady = false;
     var mainEyes = [];
     var mediumEyes = [];
-    var books = [];
-    var pages = [];
     var motes = [];
     var mouseLinger = 0; // seconds the cursor has hovered near the creature
 
@@ -121,13 +130,6 @@
       { x: 0.608, y: 0.454, r: 0.008 }
     ];
 
-    function dist2(ax, ay, bx, by) {
-      var dx = ax - bx;
-      var dy = ay - by;
-      return Math.sqrt(dx * dx + dy * dy);
-    }
-    function f2c(f) { return Math.round(f * GRID); } // fraction -> grid cells
-
     function buildScene() {
       var rnd = mulberry32(1337);
       mainEyes = MAIN_EYES.map(function (e, i) {
@@ -149,48 +151,6 @@
           pulsePhase: rnd() * Math.PI * 2
         };
       });
-      // Pixel books drifting through the air, kept clear of the two
-      // large eyes so they never cover the stare.
-      books = [];
-      for (var b = 0; b < 16; b++) {
-        var bx = rnd() * W;
-        var by = rnd() * H * 0.75;
-        for (var bt = 0; bt < 6; bt++) {
-          if (dist2(bx / W, by / H, mainEyes[0].x, mainEyes[0].y) > 0.13 &&
-              dist2(bx / W, by / H, mainEyes[1].x, mainEyes[1].y) > 0.13) break;
-          bx = rnd() * W;
-          by = rnd() * H * 0.75;
-        }
-        books.push({
-          x: bx, y: by,
-          w: 8 + Math.floor(rnd() * 8),   // cells
-          h: 5 + Math.floor(rnd() * 4),   // cells
-          drift: 0.1 + rnd() * 0.25,
-          phase: rnd() * Math.PI * 2,
-          open: rnd() < 0.4,
-          tone: rnd(),
-          depth: 0.55 + rnd() * 0.45
-        });
-      }
-      // Loose pixel pages fluttering down.
-      pages = [];
-      for (var pg = 0; pg < 12; pg++) {
-        var px0 = rnd() * W;
-        var py0 = rnd() * H;
-        for (var pt = 0; pt < 6; pt++) {
-          if (dist2(px0 / W, py0 / H, mainEyes[0].x, mainEyes[0].y) > 0.13 &&
-              dist2(px0 / W, py0 / H, mainEyes[1].x, mainEyes[1].y) > 0.13) break;
-          px0 = rnd() * W;
-          py0 = rnd() * H;
-        }
-        pages.push({
-          x: px0, y: py0,
-          w: 4, h: 6, // cells
-          vy: 0.2 + rnd() * 0.3,
-          phase: rnd() * Math.PI * 2,
-          depth: 0.55 + rnd() * 0.45
-        });
-      }
       motes = [];
       for (var mo = 0; mo < 80; mo++) {
         motes.push({
@@ -267,7 +227,7 @@
     // every eye (the eyes are drawn after the warp from unwarped
     // samples, so they stay locked while the face shifts under them).
     // The warp is applied when the base is copied into the frame
-    // buffer; the books, eyes, and motes draw on top, untouched.
+    // buffer; the eyes and motes draw on top, untouched.
     var SIN_LUT = null;
     var warpAmp = null; // Float32Array GRID*GRID: 0 outside the warp region
     var warpPhX = null; // Int32Array: sine-table index offset, x axis
@@ -434,6 +394,7 @@
       p.fill(0, 0, 0, Math.round((1 - breath) * 10));
       p.rect(0, 0, W, H);
       drawLightOverlays(t);
+      drawGlow(t);
       drawVignette();
     };
 
@@ -452,12 +413,10 @@
     function composeFrame(t, dt, breath, st) {
       fg.clear();
       drawWarpedBase(t, 1, null, 1); // the current flipbook frame, tentacles swaying
-      drawBackBooks(t);
       // In flipbook mode the painted eyes move between frames, so the
       // code-drawn eyes stay off: fixed-position eyes would double the
       // painted ones and undo the third frame's blink.
       if (!flipRGBs) drawEyes(t, dt, st);
-      drawFrontBooks(t);
       drawMotes(t);
     }
 
@@ -503,6 +462,30 @@
       p.ellipse(W * 0.07, W * 0.60, W * 0.20, W * 0.14);
     }
 
+    // The creature's glow: a slow-breathing cold teal light over the
+    // mass, drawn on the canvas after the frame is composed, so it is
+    // identical on every flipbook frame and the slideshow reads as one
+    // living creature, not four stills. It grows as Focus falls and
+    // fades as Focus rises (script.js publishes window.PROC_FOCUS;
+    // 70 before the game starts). Cold teal, never warm: warm is the
+    // laptop light, cold is the creature. Subtle by design.
+    function drawGlow(t) {
+      var focus = 70;
+      if (typeof window !== 'undefined' && typeof window.PROC_FOCUS === 'number') {
+        focus = window.PROC_FOCUS;
+      }
+      var hunger = Math.max(0, Math.min(1, (100 - focus) / 100));
+      var breath = 0.5 + 0.5 * Math.sin(t * 0.45); // the scene's slow breath
+      var alpha = (8 + 30 * hunger) * (0.7 + 0.3 * breath); // 0-255 scale, centre
+      var ctx = p.drawingContext;
+      var grad = ctx.createRadialGradient(CX * W, CY * W, W * 0.05, CX * W, CY * W, W * 0.52);
+      grad.addColorStop(0, 'rgba(96,178,190,' + (alpha / 255).toFixed(3) + ')');
+      grad.addColorStop(0.6, 'rgba(80,150,165,' + (alpha * 0.45 / 255).toFixed(3) + ')');
+      grad.addColorStop(1, 'rgba(80,150,165,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
     // A subtle dark vignette closes in at the edges, so the room feels
     // like a place something is about to happen in.
     function drawVignette() {
@@ -514,36 +497,6 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Book patch sources: real book regions in the still (grid
-    // coords, top-left corner of the patch). An open book top right,
-    // an open book on the right, a stack bottom right, books on the
-    // desk. A drifting book is a patch sampled from one of these, so
-    // it carries the still's own cream pages, brown covers, and
-    // shading.
-    var BOOK_SRCS = [
-      { x: 264, y: 30 },
-      { x: 260, y: 162 },
-      { x: 244, y: 246 },
-      { x: 58, y: 182 }
-    ];
-    // One patch per book, made once from the base and reused: a small
-    // graphics buffer holding the sampled pixels at the book's own
-    // size, so it draws 1:1 with no scaling.
-    function makePatch(bk, srcs) {
-      var src = srcs[Math.floor(hash1(bk.phase * 91.7) * srcs.length) % srcs.length];
-      var g = p.createGraphics(bk.w, bk.h);
-      g.pixelDensity(1);
-      g.loadPixels();
-      for (var y = 0; y < bk.h; y++) {
-        for (var x = 0; x < bk.w; x++) {
-          var c = basePx(src.x + x, src.y + y);
-          var o = (y * bk.w + x) * 4;
-          g.pixels[o] = c[0]; g.pixels[o + 1] = c[1]; g.pixels[o + 2] = c[2]; g.pixels[o + 3] = 255;
-        }
-      }
-      g.updatePixels();
-      return g;
-    }
     // Mote colours sampled from the base's own bright dust and light,
     // so the motes are flecks of the room's light, not flat grey dots.
     var moteCols = null;
@@ -558,61 +511,6 @@
       }
       if (!moteCols.length) moteCols = [[180, 200, 205]];
       return moteCols;
-    }
-
-    function drawBook(bk, t) {
-      bk.x += Math.sin(t * 0.3 + bk.phase) * bk.drift * 0.4;
-      bk.y += Math.sin(t * 0.22 + bk.phase * 1.7) * 0.18;
-      // Snap to whole grid cells so the book reads as pixel art.
-      var gx = Math.round(bk.x / px);
-      var gy = Math.round(bk.y / px);
-      if (!baseRGB) return;
-      if (!bk.patch) {
-        // Open books sample the open-book sources; closed books the
-        // stack and desk sources.
-        bk.patch = makePatch(bk, bk.open ? [BOOK_SRCS[0], BOOK_SRCS[1]] : [BOOK_SRCS[2], BOOK_SRCS[3]]);
-      }
-      var d = bk.depth;
-      fg.tint(255, Math.round(200 * d + 55));
-      fg.image(bk.patch, gx, gy, bk.w, bk.h);
-      fg.noTint();
-    }
-
-    function drawPage(pg, t) {
-      pg.y += pg.vy;
-      pg.x += Math.sin(t * 0.5 + pg.phase) * 0.3;
-      if (pg.y > H + 12) { pg.y = -12; pg.x = Math.random() * W; }
-      var gx = Math.round(pg.x / px);
-      var gy = Math.round(pg.y / px);
-      if (!baseRGB) return;
-      if (!pg.patch) {
-        // A loose page: cream paper from inside the open book, top
-        // right, with a small offset per page so they differ.
-        var off = Math.floor(hash1(pg.phase * 53.3) * 4);
-        pg.patch = makePatch(pg, [{ x: 268 + off, y: 33 }]);
-      }
-      var d = pg.depth;
-      fg.tint(255, Math.round(190 * d + 55));
-      fg.image(pg.patch, gx, gy, pg.w, pg.h);
-      fg.noTint();
-    }
-
-    function drawBackBooks(t) {
-      for (var i = 0; i < books.length; i++) {
-        if (books[i].depth < 0.85) drawBook(books[i], t);
-      }
-      for (var j = 0; j < pages.length; j++) {
-        if (pages[j].depth < 0.85) drawPage(pages[j], t);
-      }
-    }
-
-    function drawFrontBooks(t) {
-      for (var i = 0; i < books.length; i++) {
-        if (books[i].depth >= 0.85) drawBook(books[i], t);
-      }
-      for (var j = 0; j < pages.length; j++) {
-        if (pages[j].depth >= 0.85) drawPage(pages[j], t);
-      }
     }
 
     function drawMotes(t) {

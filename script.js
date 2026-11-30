@@ -172,10 +172,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   function changeSegment(functionName) {
-    // Restart: reset all state and go back to the intro.
+    // Restart: reset all state and go straight to the start of the
+    // battle, skipping the intro title screen. A fresh page load
+    // still shows the intro; only the restart action skips it.
     if (functionName === 'restartStory') {
       resetGame();
-      showSegment('intro1');
+      showSegment('start');
       return;
     }
 
